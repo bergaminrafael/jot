@@ -30,14 +30,14 @@ Para remover o app, execute `bash install.sh --uninstall`. A sessão e os rascun
 
 ### Dependências
 
-O pacote inclui o QScintilla modificado. Usa Qt 6.4 ou posterior, plugins de plataforma e SVG e OpenSSL 3 do sistema. Caso faltem dependências, escolha o comando da sua versão do Ubuntu.
+O pacote inclui o QScintilla modificado. Usa Qt 6.4 ou posterior, plugins de plataforma e SVG e as bibliotecas OpenSSL 3 e PCRE2 do sistema. A comparação usa GNU diffutils. Caso faltem dependências, escolha o comando da sua versão do Ubuntu.
 
 ```bash
 # Ubuntu 24.04
-sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland
+sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 libpcre2-8-0 diffutils qt6-qpa-plugins qt6-wayland
 
 # Ubuntu 26.04
-sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland
+sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcre2-8-0 diffutils qt6-qpa-plugins qt6-wayland
 ```
 
 ## Usar
@@ -52,9 +52,12 @@ Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver
 | Alternar abas | Ctrl+Tab, Ctrl+Shift+Tab |
 | Fechar a aba | Ctrl+W ou clique do meio |
 | Fechar a janela mantendo a sessão | Ctrl+Q |
-| Exibir abas na lateral | Ctrl+B |
+| Exibir a pasta atual | Ctrl+B |
 | Alternar quebra visual | Alt+Z |
 | Buscar, próxima ocorrência, anterior | Ctrl+F, F3, Shift+F3 |
+| Substituir, ir para linha | Ctrl+H, Ctrl+G |
+| Duplicar linha ou seleção | Ctrl+Shift+D |
+| Mover linhas | Alt+↑ ou Alt+↓ |
 | Adicionar ocorrência à seleção | Ctrl+D |
 | Adicionar ou remover um cursor | Ctrl + clique ou Alt + clique |
 | Selecionar em coluna | Ctrl + arrastar ou Alt + arrastar |
@@ -62,14 +65,34 @@ Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver
 | Selecionar por caractere em cada cursor | Shift+← ou Shift+→ |
 | Selecionar até o fim ou início da palavra | Ctrl+Shift+→ ou Ctrl+Shift+← |
 | Voltar ao cursor principal | Esc |
-| Formatar objeto ou lista JSON | Ctrl+Shift+F |
+| Formatar JSON, XML ou HTML | Ctrl+Shift+F |
 | Ajustar fonte, restaurar tamanho | Ctrl+mais, Ctrl+menos, Ctrl+0 |
 
 Com texto selecionado, digite aspas simples, aspas duplas, uma crase, `(`, `[` ou `{`. O Jot envolve cada seleção e mantém o texto interno selecionado. Ctrl+Z desfaz a operação inteira. Em um cursor sem seleção, o Jot insere apenas o caractere digitado.
 
 Para colocar aspas na primeira palavra de várias linhas, posicione o cursor no início da primeira linha e estenda a coluna com Alt+Shift+↓. Pressione Ctrl+Shift+→ e digite `"`. Cada seleção termina no fim da palavra, mesmo com palavras de tamanhos diferentes. Sem Shift, Ctrl+→ continua avançando até o início da palavra seguinte.
 
-O menu também compacta JSON, ordena linhas por bytes UTF-8 e remove duplicatas, preservando a primeira ocorrência. As operações de linha abrangem as linhas tocadas pela seleção ou o documento inteiro. O formatador preserva a ordem das chaves, chaves repetidas e a representação dos números. Cada transformação pode ser desfeita com Ctrl+Z.
+### Pasta atual
+
+Ctrl+B mostra os arquivos da pasta da aba ativa. Clique em uma pasta para entrar ou em um arquivo para abrir. A seta para cima volta à pasta superior. Com a lista em foco, Enter abre o item e Backspace sobe um nível. Clique no nome da pasta para escolher outra. Um rascunho mantém a última pasta da janela.
+
+### Buscar e substituir
+
+Ctrl+H abre os dois campos. Enter na busca seleciona a próxima ocorrência e Shift+Enter volta. Tab vai para a substituição. Enter nesse campo substitui a ocorrência selecionada e avança. Sem uma ocorrência selecionada, o primeiro Enter localiza uma. O botão **Todas** aplica a troca à aba inteira.
+
+Use **Aa** para diferenciar maiúsculas e `.*` para expressões regulares PCRE2. No modo regex, busque `pedido-(\d+)` e substitua por `#$1` para transformar `pedido-42` em `#42`. Em modo literal, `$1` e barras invertidas são texto comum.
+
+### Formatação e linhas
+
+Ctrl+Shift+F formata a seleção ou a aba inteira. O Jot reconhece objetos e listas JSON, a linguagem HTML ou XML da aba e declarações como `<!doctype html>` e `<?xml`. Para fragmentos ambíguos, escolha **Formatar como** no menu. O JSON mantém a ordem das chaves, chaves repetidas e a representação dos números. O menu também permite compactá-lo.
+
+O formatador de HTML e XML ajusta a indentação entre elementos. Preserva texto misto e blocos como `pre`, `script` e `style`. Pode manter trechos intactos e recusa alguns documentos, como HTML com fechamentos omitidos. Confira o resultado se o espaço entre elementos for significativo.
+
+O menu **Linhas** ordena por bytes UTF-8 nos dois sentidos, inverte a ordem, remove duplicatas exatas mantendo a primeira, exclui linhas vazias ou só com espaços e limpa espaços finais. A operação abrange as linhas tocadas pela seleção ou a aba inteira. Em trechos com quebras mistas, prevalece o primeiro tipo de quebra. Ctrl+Z desfaz cada transformação em uma etapa.
+
+### Comparação
+
+Abra dois arquivos ou rascunhos. Na aba mais recente, escolha **Comparar com…** no menu e selecione a outra aba. À esquerda fica o texto escolhido e à direita, a aba ativa. A comparação inclui as edições ainda sem salvar. Use F7 e Shift+F7 para percorrer os blocos e Esc para fechar. A janela é somente leitura e compara o conteúdo em memória no momento da abertura. Requer GNU diffutils.
 
 No canto inferior direito, clique no nome da linguagem para escolher o realce. Além de texto simples, há C++, CSS, HTML, JavaScript, JSON, Lua, Markdown, Python, Shell, SQL, XML e YAML.
 
@@ -80,7 +103,9 @@ No canto inferior direito, clique no nome da linguagem para escolher o realce. A
 - Após uma edição, um temporizador de 900 ms agenda a gravação em segundo plano. Fechar normalmente força uma última gravação. Uma interrupção pode perder o que ainda não foi gravado. A sessão não substitui um backup.
 - Arquivos sem alterações são relidos do disco. Para arquivos modificados, só o comando de salvar grava no original. Uma divergência do hash pede confirmação. A substituição é atômica. Links físicos múltiplos, links quebrados e arquivos de outro proprietário exigem outro destino. ACLs e atributos estendidos podem ser perdidos.
 - Abertura e gravação de arquivos UTF-8 até 256 MiB, sem bytes nulos. O BOM é preservado. O texto ocupa memória e cada documento modificado também gera uma cópia de recuperação. Acima de 8 MiB, arquivos novos abrem sem realce automático. Linhas muito longas, quebra visual e operações sobre muitas linhas podem aumentar o custo.
-- Formatação de JSON limitada a 8 MiB por seleção ou documento. Comparação lado a lado e formatação de HTML e XML ficam para versões futuras.
+- Formatação de até 8 MiB por seleção ou documento, com saída de até 32 MiB. Para XML e HTML, até 500 mil elementos e 1.000 níveis. Operações de linha aceitam até 2 milhões de linhas por vez.
+- Substituir tudo aceita até 32 MiB de entrada e a substituição tem limite de 64 MiB de saída. Expressões muito complexas podem atingir os limites do PCRE2.
+- Comparação de até 8 MiB e 100 mil linhas por aba, com limite de 10 segundos para o GNU diff. Diferenças nas quebras de linha contam como alterações.
 
 ## Desenvolvimento
 

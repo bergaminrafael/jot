@@ -22,7 +22,7 @@ The QScintilla build verifies the pinned upstream archive, applies the [accessib
 
 ## Test and benchmark
 
-CTest exercises file handling, session recovery, keyboard and mouse editing, single-instance forwarding and restart after a forced termination. The tests use temporary directories. Run the benchmark separately.
+CTest exercises file handling, session recovery, keyboard and mouse editing, folder navigation, search, formatting, line transforms, synchronized comparison, single-instance forwarding and restart after a forced termination. The tests use temporary directories. Run the benchmark separately.
 
 ```bash
 cmake --build build --target jot_bench
@@ -36,6 +36,9 @@ It creates a 100 MiB log with 128-byte lines. Timings cover window creation, ope
 - [main.cpp](../src/main.cpp) owns the session lock and passes file arguments to an existing instance over a local socket.
 - [window.cpp](../src/window.cpp) manages tabs, commands and snapshots. Only the GUI thread reads the editor widgets. A single background writer commits session data.
 - [editor.cpp](../src/editor.cpp) and [selection.cpp](../src/selection.cpp) handle QScintilla, UTF-8 byte offsets, highlighting, transformations and multiple cursors.
+- [folder.cpp](../src/folder.cpp) browses the active directory with a read-only Qt file system model.
+- [search.cpp](../src/search.cpp) runs PCRE2 directly over Scintilla’s UTF-8 buffer. [markup.cpp](../src/markup.cpp) and [lines.cpp](../src/lines.cpp) implement text transformations.
+- [comparison.cpp](../src/comparison.cpp) sends anonymous in-memory files to the system GNU diff in a worker and aligns the two read-only views using its line ranges.
 - [files.cpp](../src/files.cpp) handles explicit disk saves. [session.cpp](../src/session.cpp) writes recovery copies separately, then atomically replaces the JSON index.
 
 ## Build a release
@@ -64,4 +67,4 @@ The default installation target is `bergaminrafael/jot`. Forks can set `JOT_REPO
 
 ## Roadmap
 
-The next candidates are side-by-side comparison of two open tabs, XML and HTML formatting, and reduced memory use when working with large files.
+Future work includes reducing memory use on large edits and making drafts available as ordinary text files in a user-selected directory. Synchronization would be handled by external tools.
