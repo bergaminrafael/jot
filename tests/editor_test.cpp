@@ -482,6 +482,22 @@ private slots:
         QCOMPARE(draft.data(), QByteArray("abc= 12"));
     }
 
+    void longLinePositions() {
+        TabState state;
+        state.content = QByteArray("AbX 5.,9").repeated(2048) + "á😀";
+        Editor editor(state, {});
+        editor.resize(680, 350);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowActive(&editor));
+        for (int pos : {0, 99, 15555, 16384, 16386, 16390}) {
+            editor.SendScintilla(Editor::SCI_GOTOPOS, pos);
+            qApp->processEvents();
+            const int x = editor.SendScintilla(Editor::SCI_POINTXFROMPOSITION, 0, pos);
+            const int y = editor.SendScintilla(Editor::SCI_POINTYFROMPOSITION, 0, pos);
+            QCOMPARE(editor.SendScintilla(Editor::SCI_POSITIONFROMPOINT, x, y + 4), pos);
+        }
+    }
+
     void copyLine() {
         TabState state;
         state.content = "olá\r\n  maçã 🍎\r\nfim";

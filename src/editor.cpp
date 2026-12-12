@@ -2,6 +2,7 @@
 #include "markup.h"
 
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QJsonDocument>
 #include <Qsci/qscilexerbash.h>
 #include <Qsci/qscilexercpp.h>
@@ -40,8 +41,14 @@ const Language options[] = {
 };
 const QColor canvas("#191c22"), ink("#dce2ed"), accent("#ffb36b");
 QFont mono(int pixels) {
-    QFont font;
-    font.setFamilies({"JetBrainsMonoNL Nerd Font Mono", "JetBrains Mono", "DejaVu Sans Mono"});
+    // QScintilla forwards only the first family name to the native renderer.
+    static const auto family = [] {
+        const auto families = QFontDatabase::families();
+        for (const auto &name : {"JetBrainsMonoNL Nerd Font Mono", "JetBrains Mono", "DejaVu Sans Mono"})
+            if (families.contains(name)) return QString(name);
+        return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+    }();
+    QFont font(family);
     font.setPointSizeF(pixels * 72.0 / 96);
     return font;
 }
@@ -141,6 +148,7 @@ QByteArray Editor::data() const {
 
 TabState Editor::snapshot() {
     if (dirty) {
+        tab.content.clear();
         tab.content = data();
         dirty = false;
     }

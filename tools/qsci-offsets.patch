@@ -1,3 +1,7 @@
+QScintilla 2.14.1, src/PlatQt.cpp
+Modified by the Jot project on 2026-12-12 under GPL-3.0-only.
+Use fixed advances for long runs of printable monospaced ASCII.
+
 QScintilla 2.14.1, src/SciAccessibility.cpp
 Copyright (c) 2023 Riverbank Computing Limited
 Modified by the Jot project on 2026-12-11 under GPL-3.0-only.
@@ -35,3 +39,28 @@ Skip unused accessibility notifications and index character offsets by line.
 +    }
 +
      return sb->SendScintilla(QsciScintillaBase::SCI_COUNTCHARACTERS, 0,
+--- a/src/PlatQt.cpp
++++ b/src/PlatQt.cpp
+@@ -28,2 +28,3 @@
+ #include <qfont.h>
++#include <qfontinfo.h>
+ #include <qimage.h>
+@@ -557,2 +558,18 @@
+ {
++    // Jot: avoid shaping long runs of printable fixed-pitch ASCII for
++    // every cursor position. Leave Unicode and control characters to Qt.
++    if (len >= 24)
++    {
++        int i = 0;
++        while (i < len && s[i] >= ' ' && static_cast<unsigned char>(s[i]) < 127)
++            ++i;
++        if (i == len && QFontInfo(convertQFont(font_)).fixedPitch())
++        {
++            const qreal step = metrics(font_).horizontalAdvance(QLatin1Char(' '));
++            for (i = 0; i < len; ++i)
++                positions[i] = step * (i + 1);
++            return;
++        }
++    }
++
+     QString qs = convertText(s, len);

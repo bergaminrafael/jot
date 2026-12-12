@@ -11,6 +11,8 @@ warranty disclaimer.
   and the [Debian source archive](https://deb.debian.org/debian/pool/main/q/qscintilla2/qscintilla2_2.14.1+dfsg.orig.tar.xz).
   On 2026-12-11 the Jot project modified the calculation of accessible
   character positions and skipped notifications when accessibility is inactive.
+  On 2026-12-12 Jot optimized cursor position calculations for long
+  fixed-pitch printable ASCII runs in the Qt renderer.
   The [patch](tools/qsci-offsets.patch) retains the upstream file header.
   The build omits the unused printer wrapper.
 - **Scintilla and its lexers**, included with QScintilla. Copyright Neil
