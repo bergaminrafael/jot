@@ -1,0 +1,613 @@
+#include "window.h"
+#include "editor.h"
+#include "files.h"
+#include "style.h"
+
+#include <QApplication>
+#include <QCloseEvent>
+#include <QFileDialog>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QShortcut>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QToolButton>
+#include <QUuid>
+#include <QVBoxLayout>
+#include <QWindow>
+#include <QtConcurrentRun>
+
+namespace {
+QHBoxLayout *row(QWidget *parent, int pad = 0, int gap = 0) {
+    auto *layout = new QHBoxLayout(parent);
+    layout->setContentsMargins(pad, 0, pad, 0);
+    layout->setSpacing(gap);
+    return layout;
+}
+QWidget *divider() {
+    auto *line = new QWidget;
+    line->setObjectName("divider");
+    line->setFixedSize(1, 16);
+    return line;
+}
+QString uid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
+bool loadDisk(TabState &state, QString &error) {
+    FileData file;
+    if (!readFile(state.path, file, error)) return false;
+    state.content = std::move(file.content);
+    state.diskHash = file.hash;
+    state.bom = file.bom;
+    if (state.language.isEmpty() && state.content.size() > 8 * 1024 * 1024)
+        state.language = "Texto simples";
+    return true;
+}
+}
+
+Window::Window(const QString &directory) : store(directory) {
+    setWindowFlag(Qt::FramelessWindowHint);
+    setMinimumSize(620, 340);
+    resize(1080, 700);
+    setAcceptDrops(true);
+    buildUi();
+    autosave.setSingleShot(true);
+    autosave.setInterval(900);
+    connect(&autosave, &QTimer::timeout, this, &Window::backgroundSave);
+    connect(&writer, &QFutureWatcher<QString>::finished, this, [this] {
+        failure = writer.result();
+        updateStatus();
+    });
+    qApp->installEventFilter(this);
+}
+
+Window::~Window() {
+    writer.waitForFinished();
+}
+
+void Window::buildUi() {
+    auto *outer = new QVBoxLayout(this);
+    outer->setSpacing(0);
+    outer->setContentsMargins(0, 0, 0, 0);
+    header = new QWidget;
+    header->setObjectName("header");
+    header->setFixedHeight(44);
+    auto *top = row(header, 9, 3);
+    auto *mark = new QLabel;
+    mark->setPixmap(qApp->windowIcon().pixmap(24, 24));
+    mark->setAttribute(Qt::WA_TransparentForMouseEvents);
+    top->addSpacing(4);
+    top->addWidget(mark);
+    auto *brand = new QLabel("Jot");
+    brand->setObjectName("brand");
+    brand->setAttribute(Qt::WA_TransparentForMouseEvents);
+    top->addSpacing(2);
+    top->addWidget(brand);
+    top->addSpacing(7);
+    toggleSide = Style::button("side", "Abas abertas  ·  Ctrl+B");
+    toggleSide->setCheckable(true);
+    top->addWidget(toggleSide);
+    top->addSpacing(4);
+    tabs = new QTabBar;
+    tabs->setObjectName("tabs");
+    tabs->setExpanding(false);
+    tabs->setDrawBase(false);
+    tabs->setIconSize({16, 16});
+    tabs->setElideMode(Qt::ElideMiddle);
+    tabs->setFocusPolicy(Qt::NoFocus);
+    tabs->setUsesScrollButtons(true);
+    tabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    top->addWidget(tabs);
+    auto *plus = Style::button("plus", "Novo rascunho  ·  Ctrl+N");
+    top->addWidget(plus);
+    top->addStretch();
+    auto *find = Style::button("find", "Buscar  ·  Ctrl+F");
+    auto *menuButton = Style::button("menu", "Menu do Jot");
+    auto *menu = new QMenu(menuButton);
+    menuButton->setMenu(menu);
+    menuButton->setPopupMode(QToolButton::InstantPopup);
+    top->addWidget(find);
+    top->addWidget(menuButton);
+    top->addSpacing(5);
+    top->addWidget(divider());
+    top->addSpacing(5);
+    auto *minimize = Style::button("minus", "Minimizar");
+    auto *restore = Style::button("max", "Maximizar ou restaurar");
+    auto *quit = Style::button("close", "Fechar e manter a sessão");
+    quit->setObjectName("quit");
+    top->addWidget(minimize);
+    top->addWidget(restore);
+    top->addWidget(quit);
+    outer->addWidget(header);
+
+    auto *body = new QWidget;
+    auto *center = row(body);
+    side = new QWidget;
+    side->setObjectName("sidebar");
+    side->setFixedWidth(212);
+    auto *rail = new QVBoxLayout(side);
+    rail->setContentsMargins(8, 12, 8, 10);
+    auto *heading = new QLabel("  ABAS ABERTAS");
+    heading->setObjectName("section");
+    rail->addWidget(heading);
+    list = new QListWidget;
+    list->setIconSize({16,16});
+    list->setSpacing(1);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setTextElideMode(Qt::ElideMiddle);
+    rail->addWidget(list);
+    side->hide();
+    center->addWidget(side);
+    auto *column = new QVBoxLayout;
+    column->setSpacing(0);
+    findBar = new QWidget;
+    findBar->setObjectName("findBar");
+    findBar->setFixedHeight(44);
+    auto *findRow = row(findBar, 12, 4);
+    findRow->addStretch();
+    query = new QLineEdit;
+    query->setFixedWidth(280);
+    query->setPlaceholderText("Buscar no texto");
+    findRow->addWidget(query);
+    auto *prev = Style::button("up", "Anterior  ·  Shift+Enter");
+    auto *next = Style::button("down", "Próxima  ·  Enter");
+    auto *hideFind = Style::button("close", "Fechar busca  ·  Esc");
+    findRow->addWidget(prev);
+    findRow->addWidget(next);
+    findRow->addWidget(hideFind);
+    column->addWidget(findBar);
+    findBar->hide();
+    stack = new QStackedWidget;
+    column->addSpacing(10);
+    column->addWidget(stack, 1);
+    center->addLayout(column, 1);
+    outer->addWidget(body, 1);
+
+    auto *footer = new QWidget;
+    footer->setObjectName("footer");
+    footer->setFixedHeight(32);
+    auto *bottom = row(footer, 13, 7);
+    indicator = new QLabel;
+    status = new QLabel;
+    status->setObjectName("saveStatus");
+    status->setTextFormat(Qt::PlainText);
+    position = new QLabel;
+    encoding = new QLabel;
+    wrap = Style::button("wrap", "Quebra visual de linha  ·  Alt+Z");
+    wrap->setFixedSize(30, 25);
+    wrap->setCheckable(true);
+    language = new QToolButton;
+    language->setCursor(Qt::PointingHandCursor);
+    language->setToolTip("Realce de sintaxe");
+    language->setIcon(Style::icon("down"));
+    language->setLayoutDirection(Qt::RightToLeft);
+    language->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    language->setFocusPolicy(Qt::NoFocus);
+    bottom->addWidget(indicator);
+    bottom->addWidget(status);
+    bottom->addStretch();
+    bottom->addWidget(position);
+    bottom->addSpacing(5);
+    bottom->addWidget(divider());
+    bottom->addSpacing(5);
+    bottom->addWidget(encoding);
+    bottom->addWidget(wrap);
+    bottom->addWidget(divider());
+    bottom->addWidget(language);
+    outer->addWidget(footer);
+
+    connect(plus, &QToolButton::clicked, this, &Window::newDraft);
+    connect(find, &QToolButton::clicked, this, [this] { toggleSearch(!findBar->isVisible()); });
+    connect(query, &QLineEdit::returnPressed, this, [this] { search(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)); });
+    connect(query, &QLineEdit::textChanged, this, [this] { query->setStyleSheet({}); });
+    connect(prev, &QToolButton::clicked, this, [this] { search(true); });
+    connect(next, &QToolButton::clicked, this, [this] { search(false); });
+    connect(hideFind, &QToolButton::clicked, this, [this] { toggleSearch(false); });
+    connect(minimize, &QToolButton::clicked, this, &Window::showMinimized);
+    connect(restore, &QToolButton::clicked, this, &Window::maximize);
+    connect(quit, &QToolButton::clicked, this, &Window::close);
+    connect(toggleSide, &QToolButton::toggled, this, [this](bool visible) {
+        side->setVisible(visible);
+        settings.sidebar = visible;
+        schedule();
+    });
+    connect(wrap, &QToolButton::toggled, this, [this](bool checked) {
+        settings.wrap = checked;
+        for (int i = 0; i < stack->count(); ++i) at(i)->setWrap(checked);
+        schedule();
+    });
+    connect(language, &QToolButton::clicked, this, [this] {
+        QMenu choices;
+        for (const auto &name : Editor::languages()) {
+            auto *action = choices.addAction(Style::fileIcon(name), name);
+            if (name == current()->tab.language) action->setFont(QFont("Inter", -1, QFont::Bold));
+        }
+        const auto point = language->mapToGlobal(QPoint(language->width(), 0));
+        if (auto *item = choices.exec(point - QPoint(choices.sizeHint().width(), choices.sizeHint().height()))) {
+            current()->setLanguage(item->text());
+            refreshTab(stack->currentIndex());
+            updateStatus();
+            schedule();
+        }
+    });
+    connect(tabs, &QTabBar::currentChanged, this, &Window::activate);
+    connect(tabs, &QTabBar::tabBarDoubleClicked, this, [this](int i) {
+        if (i >= 0) rename();
+    });
+    connect(list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        activate(list->row(item));
+    });
+    commands(menu);
+}
+
+void Window::commands(QMenu *menu) {
+    auto command = [this, menu](QString title, QString key, auto fn) {
+        auto *act = menu->addAction(title, this, fn);
+        if (!key.isEmpty()) act->setShortcut(QKeySequence(key));
+        addAction(act);
+    };
+    command("Novo rascunho", "Ctrl+N", &Window::newDraft);
+    command("Abrir arquivo…", "Ctrl+O", &Window::chooseFiles);
+    command("Salvar", "Ctrl+S", [this] { save(false); });
+    command("Salvar como…", "Ctrl+Shift+S", [this] { save(true); });
+    command("Renomear rascunho…", "F2", &Window::rename);
+    command("Fechar aba", "Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
+    menu->addSeparator();
+    command("Buscar…", "Ctrl+F", [this] { toggleSearch(true); });
+    command("Selecionar próxima ocorrência", "Ctrl+D", [this] { current()->selectNext(); });
+    auto json = [this](bool compact) {
+        QString error;
+        if (!current()->formatJson(compact, error))
+            QMessageBox::warning(this, "Formatar JSON", error);
+    };
+    command("Formatar JSON", "Ctrl+Shift+F", [json] { json(false); });
+    command("Compactar JSON", "", [json] { json(true); });
+    command("Ordenar linhas", "", [this] { current()->transformLines(false); });
+    command("Remover linhas duplicadas", "", [this] { current()->transformLines(true); });
+    menu->addSeparator();
+    command("Barra lateral", "Ctrl+B", [this] { toggleSide->toggle(); });
+    command("Quebra visual de linha", "Alt+Z", [this] { wrap->toggle(); });
+    command("Aumentar fonte", "Ctrl++", [this] { zoom(1); });
+    command("Diminuir fonte", "Ctrl+-", [this] { zoom(-1); });
+    command("Restaurar tamanho", "Ctrl+0", [this] { zoom(0); });
+    menu->addSeparator();
+    command("Sair e manter a sessão", "Ctrl+Q", [this] { close(); });
+    new QShortcut(QKeySequence("Ctrl+="), this, [this] { zoom(1); });
+    new QShortcut(QKeySequence("Ctrl+Tab"), this, [this] { activate((tabs->currentIndex() + 1) % tabs->count()); });
+    new QShortcut(QKeySequence("Ctrl+Shift+Tab"), this, [this] {
+        activate((tabs->currentIndex() + tabs->count() - 1) % tabs->count());
+    });
+    new QShortcut(QKeySequence("F3"), this, [this] { search(false); });
+    new QShortcut(QKeySequence("Shift+F3"), this, [this] { search(true); });
+}
+
+Editor *Window::at(int index) const { return static_cast<Editor *>(stack->widget(index)); }
+Editor *Window::current() const { return at(stack->currentIndex()); }
+
+bool Window::start(const QStringList &paths) {
+    QString error;
+    if (!store.load(settings, error)) {
+        QMessageBox::critical(this, "Jot", error + "\nA sessão anterior será preservada.");
+        return false;
+    }
+    toggleSide->setChecked(settings.sidebar);
+    wrap->setChecked(settings.wrap);
+    settings.fontSize = qBound(10, settings.fontSize, 32);
+    const int active = settings.active;
+    QStringList skipped;
+    for (auto &tab : settings.tabs) {
+        if (!tab.needsSnapshot() && !loadDisk(tab, error)) {
+            skipped << tab.path + " — " + error;
+            continue;
+        }
+        addTab(std::move(tab));
+    }
+    settings.tabs.clear();
+    if (tabs->count()) activate(qMin(active, tabs->count() - 1));
+    open(paths);
+    if (!current()) newDraft();
+    if (!skipped.isEmpty()) QMessageBox::warning(this, "Não foi possível reabrir", skipped.join('\n'));
+    return true;
+}
+
+void Window::open(const QStringList &paths) {
+    for (const auto &path : paths) {
+        const QFileInfo file(path);
+        int index = 0;
+        while (index < stack->count() && QFileInfo(at(index)->tab.path) != file) ++index;
+        if (index < stack->count()) {
+            activate(index);
+            continue;
+        }
+        TabState state;
+        state.id = uid();
+        state.title = file.fileName();
+        state.path = file.absoluteFilePath();
+        QString error;
+        if (loadDisk(state, error)) addTab(std::move(state));
+        else QMessageBox::warning(this, "Falha ao abrir", path + "\n" + error);
+    }
+}
+
+void Window::newDraft() {
+    TabState state;
+    state.id = uid();
+    state.title = QString("Rascunho %1").arg(settings.nextNumber++);
+    addTab(std::move(state));
+}
+
+void Window::addTab(TabState state) {
+    auto *e = new Editor(std::move(state), settings);
+    const int index = stack->addWidget(e);
+    list->addItem(e->tab.title);
+    {
+        QSignalBlocker block(tabs);
+        tabs->addTab(e->tab.title);
+    }
+    auto *button = Style::button("close", "Fechar aba  ·  Ctrl+W");
+    button->setFixedSize(20, 20);
+    button->setIconSize({14,14});
+    tabs->setTabButton(index, QTabBar::RightSide, button);
+    connect(button, &QToolButton::clicked, this, [this, e] { closeTab(stack->indexOf(e)); });
+    connect(e, &Editor::textChanged, this, [this, e] {
+        if (auto *b = tabs->tabButton(stack->indexOf(e), QTabBar::RightSide))
+            if (!b->property("modified").toBool()) refreshTab(stack->indexOf(e));
+        schedule();
+        updateStatus();
+    });
+    connect(e, &Editor::SCN_UPDATEUI, this, [this, e](int changed) {
+        if (!changed || e != current()) return;
+        updateStatus();
+        if (changed & (Editor::SC_UPDATE_SELECTION | Editor::SC_UPDATE_V_SCROLL | Editor::SC_UPDATE_H_SCROLL))
+            schedule();
+    });
+    refreshTab(index);
+    activate(index);
+    e->restorePosition();
+}
+
+void Window::activate(int i) {
+    if (i < 0 || i >= stack->count()) return;
+    QSignalBlocker block(tabs);
+    tabs->setCurrentIndex(i);
+    stack->setCurrentIndex(i);
+    list->setCurrentRow(i);
+    current()->setFocus();
+    updateStatus();
+    schedule();
+}
+
+void Window::refreshTab(int i) {
+    if (i < 0) return;
+    const auto &t = at(i)->tab;
+    const auto icon = Style::fileIcon(t.language);
+    tabs->setTabText(i, QString(t.title).replace("&", "&&"));
+    tabs->setTabIcon(i, icon);
+    tabs->setTabToolTip(i, t.path.isEmpty() ? t.title : t.path);
+    if (auto *b = qobject_cast<QToolButton *>(tabs->tabButton(i, QTabBar::RightSide))) {
+        b->setProperty("modified", t.modified);
+        b->setIcon(Style::icon("close", !t.path.isEmpty() && t.modified ? "#ffb270" : "#929caf"));
+    }
+    list->item(i)->setText(t.title);
+    list->item(i)->setToolTip(t.path);
+    list->item(i)->setIcon(icon);
+}
+
+void Window::updateStatus() {
+    auto *e = current();
+    if (!e) return;
+    const bool draft = e->tab.path.isEmpty();
+    setWindowTitle(e->tab.title + " — Jot");
+    const auto color = !failure.isEmpty() ? "#ff8282" : e->dirty ? "#8491a6" : "#8fc5ac";
+    indicator->setPixmap(Style::icon("check", color).pixmap(15,15));
+    status->setToolTip(!failure.isEmpty() ? failure : e->tab.path);
+    if (!failure.isEmpty()) status->setText("Falha ao guardar sessão");
+    else if (e->dirty || writer.isRunning()) status->setText("Guardando sessão…");
+    else if (draft) status->setText(e->length() ? "Rascunho guardado" : "Novo rascunho");
+    else status->setText(e->tab.modified ? "Na sessão · arquivo alterado" : "Salvo em disco");
+    const int caret = e->SendScintilla(Editor::SCI_GETCURRENTPOS);
+    const int line = e->SendScintilla(Editor::SCI_LINEFROMPOSITION, caret);
+    const int col = e->SendScintilla(Editor::SCI_GETCOLUMN, caret);
+    const int selections = e->SendScintilla(Editor::SCI_GETSELECTIONS);
+    position->setText(selections > 1 ? QString("%1 seleções").arg(selections)
+                                    : QString("Ln %1, Col %2").arg(line + 1).arg(col + 1));
+    encoding->setText(QString("UTF-8%1    %2").arg(e->tab.bom ? " BOM" : "",
+                      e->eolMode() == Editor::EolWindows ? "CRLF" : "LF"));
+    language->setText(e->tab.language);
+}
+
+void Window::schedule() {
+    if (!autosave.isActive()) autosave.start();
+}
+
+Session Window::collect() {
+    Session snapshot = settings;
+    for (int i = 0; i < stack->count(); ++i) snapshot.tabs.append(at(i)->snapshot());
+    snapshot.active = qMax(0, stack->currentIndex());
+    return snapshot;
+}
+
+void Window::backgroundSave() {
+    // Only the GUI thread reads Scintilla. A single writer owns the session
+    // store while the editor is free to accept more keystrokes.
+    if (writer.isRunning()) return schedule();
+    writer.setFuture(QtConcurrent::run([this, session = collect()] {
+        QString error;
+        store.save(session, error);
+        return error;
+    }));
+}
+
+bool Window::checkpoint() {
+    autosave.stop();
+    writer.waitForFinished();
+    // Consume any pending completion before publishing a newer result.
+    QCoreApplication::sendPostedEvents(&writer, QEvent::FutureCallOut);
+    const bool saved = store.save(collect(), failure);
+    updateStatus();
+    return saved;
+}
+
+void Window::closeEvent(QCloseEvent *event) {
+    if (!checkpoint()) {
+        event->ignore();
+        QMessageBox::critical(this, "A sessão não foi guardada", failure + "\nSalve seu trabalho antes de sair.");
+        return;
+    }
+    event->accept();
+}
+
+void Window::closeTab(int i) {
+    if (i < 0) return;
+    auto *e = at(i);
+    if ((e->tab.path.isEmpty() && e->length()) || (!e->tab.path.isEmpty() && e->tab.modified)) {
+        activate(i);
+        const auto answer = QMessageBox::question(this, "Fechar aba",
+            "Salvar “" + e->tab.title + "” em disco?\nDescartar remove as alterações da sessão.",
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Discard && (answer != QMessageBox::Save || !save(false))) return;
+    }
+    QSignalBlocker block(tabs);
+    tabs->removeTab(i);
+    delete list->takeItem(i);
+    stack->removeWidget(e);
+    e->deleteLater();
+    if (!stack->count()) newDraft();
+    else activate(tabs->currentIndex());
+    checkpoint();
+}
+
+void Window::rename() {
+    auto *e = current();
+    if (!e->tab.path.isEmpty()) {
+        QMessageBox::information(this, "Renomear", "Para mudar o nome de um arquivo, use Salvar como.");
+        return;
+    }
+    const auto name = QInputDialog::getText(this, "Renomear rascunho", "Nome da aba",
+                                            QLineEdit::Normal, e->tab.title).trimmed();
+    if (name.isEmpty()) return;
+    e->tab.title = name;
+    refreshTab(stack->currentIndex());
+    updateStatus();
+    schedule();
+}
+
+void Window::chooseFiles() {
+    open(QFileDialog::getOpenFileNames(this, "Abrir arquivos"));
+}
+
+bool Window::save(bool saveAs) {
+    auto *e = current();
+    auto &t = e->tab;
+    auto path = t.path;
+    if (saveAs || path.isEmpty()) {
+        path = QFileDialog::getSaveFileName(this, "Salvar como", path, {}, nullptr,
+                                            QFileDialog::DontConfirmOverwrite);
+        if (path.isEmpty()) return false;
+    }
+    for (int i = 0; i < stack->count(); ++i) {
+        if (at(i) != e && QFileInfo(at(i)->tab.path) == QFileInfo(path)) {
+            QMessageBox::warning(this, "Salvar", "O destino já está aberto em outra aba.");
+            return false;
+        }
+    }
+    const auto content = e->data();
+    const auto expected = t.path == path ? t.diskHash : QByteArray();
+    QByteArray hash;
+    QString error;
+    auto result = writeFile(path, content, t.bom, expected, false, hash, error);
+    if (result == WriteResult::Conflict) {
+        if (QMessageBox::warning(this, "Confirmar gravação", path + "\n" + error + "\nGravar mesmo assim?",
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return false;
+        result = writeFile(path, content, t.bom, expected, true, hash, error);
+    }
+    if (result != WriteResult::Saved) {
+        QMessageBox::warning(this, "Falha ao salvar", error);
+        return false;
+    }
+    const bool changedPath = t.path != path;
+    t.path = path;
+    t.title = QFileInfo(path).fileName();
+    t.diskHash = hash;
+    t.content.clear();
+    t.modified = e->dirty = false;
+    e->setModified(false);
+    if (changedPath && content.size() <= 8 * 1024 * 1024) e->setLanguage(Editor::languageFor(path));
+    refreshTab(stack->currentIndex());
+    checkpoint();
+    return true;
+}
+
+void Window::zoom(int change) {
+    settings.fontSize = change ? qBound(10, settings.fontSize + change, 32) : 15;
+    for (int i = 0; i < stack->count(); ++i) at(i)->setSize(settings.fontSize);
+    schedule();
+}
+
+void Window::toggleSearch(bool visible) {
+    findBar->setVisible(visible);
+    if (visible) {
+        auto *e = current();
+        if (e->hasSelectedText() && e->SendScintilla(Editor::SCI_GETSELECTIONEND) -
+            e->SendScintilla(Editor::SCI_GETSELECTIONSTART) < 512 && !e->selectedText().contains('\n'))
+            query->setText(e->selectedText());
+        query->setFocus();
+        query->selectAll();
+    } else current()->setFocus();
+}
+
+void Window::search(bool previous) {
+    if (query->text().isEmpty()) return toggleSearch(true);
+    const bool match = current()->search(query->text(), previous);
+    query->setStyleSheet(match ? "" : "border:1px solid #ed7f82");
+}
+
+void Window::maximize() {
+    isMaximized() ? showNormal() : showMaximized();
+}
+
+bool Window::eventFilter(QObject *object, QEvent *event) {
+    if (event->type() == QEvent::KeyPress && findBar->isVisible() &&
+        static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape && isActiveWindow()) {
+        toggleSearch(false);
+        return true;
+    }
+    if (event->type() == QEvent::MouseButtonDblClick && object == header) {
+        maximize();
+        return true;
+    }
+    if (event->type() != QEvent::MouseButtonPress || !windowHandle()) return false;
+    auto *widget = qobject_cast<QWidget *>(object);
+    auto *mouse = static_cast<QMouseEvent *>(event);
+    if (!widget || widget->window() != this) return false;
+    if (object == tabs && mouse->button() == Qt::MiddleButton) {
+        closeTab(tabs->tabAt(mouse->pos()));
+        return true;
+    }
+    if (mouse->button() != Qt::LeftButton) return false;
+    const auto p = mapFromGlobal(mouse->globalPosition().toPoint());
+    Qt::Edges edges;
+    if (p.x() < 4) edges |= Qt::LeftEdge;
+    if (p.x() >= width() - 4) edges |= Qt::RightEdge;
+    if (p.y() < 4) edges |= Qt::TopEdge;
+    if (p.y() >= height() - 4) edges |= Qt::BottomEdge;
+    if (edges && !isMaximized()) return windowHandle()->startSystemResize(edges);
+    if (object == header) return windowHandle()->startSystemMove();
+    return false;
+}
+
+void Window::dragEnterEvent(QDragEnterEvent *event) {
+    if (event->mimeData()->hasUrls()) event->acceptProposedAction();
+}
+
+void Window::dropEvent(QDropEvent *event) {
+    QStringList paths;
+    for (const auto &url : event->mimeData()->urls())
+        if (url.isLocalFile()) paths << url.toLocalFile();
+    open(paths);
+    event->acceptProposedAction();
+}

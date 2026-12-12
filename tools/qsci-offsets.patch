@@ -1,0 +1,32 @@
+--- a/src/SciAccessibility.cpp
++++ b/src/SciAccessibility.cpp
+@@ -113,2 +113,5 @@
+ {
++    if (!QAccessible::isActive())
++        return;
++
+     Q_ASSERT(text);
+@@ -220,2 +223,5 @@
+ {
++    if (!QAccessible::isActive())
++        return;
++
+     Q_ASSERT(text);
+@@ -233,2 +239,5 @@
+ {
++    if (!QAccessible::isActive())
++        return;
++
+     QsciAccessibleScintillaBase *acc_sb = findAccessible(sb);
+@@ -369,2 +378,11 @@
+ {
++    using S = QsciScintillaBase;
++    if (sb->SendScintilla(S::SCI_GETLINECHARACTERINDEX) & S::SC_LINECHARACTERINDEX_UTF32)
++    {
++        const auto line = sb->SendScintilla(S::SCI_LINEFROMPOSITION, position);
++        const auto start = sb->SendScintilla(S::SCI_POSITIONFROMLINE, line);
++        return sb->SendScintilla(S::SCI_INDEXPOSITIONFROMLINE, line, S::SC_LINECHARACTERINDEX_UTF32)
++            + sb->SendScintilla(S::SCI_COUNTCHARACTERS, start, position);
++    }
++
+     return sb->SendScintilla(QsciScintillaBase::SCI_COUNTCHARACTERS, 0,

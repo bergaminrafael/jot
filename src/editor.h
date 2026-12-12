@@ -1,0 +1,30 @@
+#pragma once
+
+#include "session.h"
+#include <Qsci/qsciscintilla.h>
+
+class Editor final : public QsciScintilla {
+public:
+    explicit Editor(TabState state, const Session &settings, QWidget *parent = nullptr);
+    static QString languageFor(const QString &path);
+    static QStringList languages();
+
+    TabState tab;
+    QByteArray data() const;
+    TabState snapshot();
+    void restorePosition();
+    void setLanguage(QString language);
+    void setSize(int pixels);
+    void setWrap(bool wrap);
+    void selectNext();
+    bool formatJson(bool compact, QString &error);
+    void transformLines(bool deduplicate);
+    bool search(const QString &query, bool previous = false);
+    bool dirty = false;
+protected:
+    void keyPressEvent(QKeyEvent *event) override;
+private:
+    void updateGutter();
+    int sizePx;
+    int digits = 0;
+};

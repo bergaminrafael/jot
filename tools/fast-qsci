@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Build QScintilla 2.14.1 with indexed character offsets for large files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD/.deps"
+arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+mkdir -p "$root/qsci"
+cd "$root/qsci"
+archive=qscintilla2_2.14.1+dfsg.orig.tar.xz
+if [[ ! -f "$archive" ]]; then
+    curl -fsSL "https://deb.debian.org/debian/pool/main/q/qscintilla2/$archive" -o "$archive"
+fi
+echo "f82a6074af7d56b579c9b3deb938b4bce4a4d21572f79e26361a7bbc2c96dabb  $archive" | sha256sum -c -
+tar -xJf "$archive" --strip-components=1
+patch -p1 < ../../tools/qsci-offsets.patch
+sed "s|^Prefix=.*|Prefix=$root/usr|" "$root/usr/lib/$arch/qt6/qt6.conf" > qt.conf
+mkdir -p out
+cd out
+"$root/usr/lib/qt6/bin/qmake6" -qtconf "$root/qsci/qt.conf" ../src/qscintilla.pro \
+    "INCLUDEPATH+=$root/usr/include" "QMAKE_LIBDIR+=$root/usr/lib/$arch"
+make -j"${JOBS:-8}"

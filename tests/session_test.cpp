@@ -1,0 +1,114 @@
+#include "session.h"
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDebug>
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonValue>
+#include <QTemporaryDir>
+
+#define CHECK(expr) do { if (!(expr)) { qCritical() << __LINE__ << #expr << error; return 1; } } while (false)
+
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    QString error;
+    QTemporaryDir temp;
+    CHECK(temp.isValid());
+    QDir dir(temp.filePath("session"));
+    SessionStore store(temp.path());
+    Session session;
+    CHECK(store.load(session, error) && session.tabs.isEmpty());
+    CHECK(!(QFile::permissions(dir.path()) & (QFile::ReadOther | QFile::ReadGroup)));
+
+    TabState empty;
+    empty.id = "empty";
+    session.tabs = {empty};
+    CHECK(store.save(session, error));
+    CHECK(store.load(session, error) && session.tabs.size() == 1 && session.tabs[0].content.isEmpty());
+    session.tabs.append(empty);
+    CHECK(!store.save(session, error));
+
+    TabState draft, file, dirty;
+    draft.id = "a";
+    draft.title = "Anotações";
+    draft.language = "JSON";
+    draft.content = "Café\r\n☕";
+    draft.cursor = 5;
+    draft.anchor = 2;
+    draft.xOffset = 12;
+    file.id = "b";
+    file.path = "/tmp/test.json";
+    file.content = "Clean file contents must not be cached.";
+    file.diskHash = QByteArray("\0\xff", 2);
+    file.firstLine = 15;
+    dirty = file;
+    dirty.id = "c";
+    dirty.path = "/tmp/changed.txt";
+    dirty.modified = dirty.bom = true;
+    dirty.content = draft.content;
+    session.tabs = {draft, file, dirty};
+    session.active = 2;
+    session.nextNumber = 12;
+    session.fontSize = 18;
+    session.sidebar = session.wrap = true;
+    CHECK(store.save(session, error));
+    const auto snapshots = [&dir] { return dir.entryList({"*.utf8"}, QDir::Files); };
+    CHECK(snapshots().size() == 1);
+    QFile shared(dir.filePath(snapshots().first()));
+    CHECK(!(shared.permissions() & (QFile::ReadOther | QFile::ReadGroup)));
+    CHECK(shared.open(QIODevice::ReadWrite));
+    CHECK(shared.readAll() == draft.content);
+    const QDateTime marker = QDateTime::fromSecsSinceEpoch(1234567890);
+    CHECK(shared.setFileTime(marker, QFileDevice::FileModificationTime));
+    shared.close();
+
+    SessionStore restarted(temp.path());
+    Session loaded;
+    CHECK(restarted.load(loaded, error));
+    CHECK(loaded.active == 2 && loaded.nextNumber == 12 && loaded.fontSize == 18);
+    CHECK(loaded.sidebar && loaded.wrap && loaded.tabs.size() == 3);
+    CHECK(loaded.tabs[0].title == draft.title && loaded.tabs[0].language == draft.language);
+    CHECK(loaded.tabs[0].content == draft.content && loaded.tabs[0].cursor == 5);
+    CHECK(loaded.tabs[0].anchor == 2 && loaded.tabs[0].xOffset == 12);
+    CHECK(loaded.tabs[1].firstLine == 15 && loaded.tabs[1].content.isEmpty());
+    CHECK(loaded.tabs[2].path == dirty.path && loaded.tabs[2].modified && loaded.tabs[2].bom);
+    CHECK(loaded.tabs[2].diskHash == dirty.diskHash && loaded.tabs[2].content == dirty.content);
+    loaded.tabs[0].cursor++;
+    CHECK(restarted.save(loaded, error));
+    CHECK(QFileInfo(shared).lastModified() == marker);
+
+    // A failed update cannot invalidate the previous session.
+    Session bad = loaded;
+    bad.tabs[0].content = "new text";
+    bad.tabs[2].content = QByteArray(1, char(0xff));
+    CHECK(!restarted.save(bad, error) && !error.isEmpty());
+    CHECK(snapshots().size() == 1);
+    CHECK(restarted.load(loaded, error) && loaded.tabs[0].content == draft.content);
+    QFile unrelated(dir.filePath("unrelated.utf8"));
+    CHECK(unrelated.open(QIODevice::WriteOnly));
+    unrelated.close();
+    loaded.tabs[0].content = "new text";
+    CHECK(restarted.save(loaded, error) && shared.exists());
+    loaded.tabs[2].modified = false;
+    CHECK(restarted.save(loaded, error) && !shared.exists() && unrelated.exists());
+
+    QFile damaged(dir.filePath("session.json"));
+    CHECK(damaged.open(QIODevice::ReadOnly));
+    auto manifest = damaged.readAll();
+    damaged.close();
+    CHECK(!manifest.contains(file.content));
+    const QString hash = QJsonDocument::fromJson(manifest)["tabs"][0]["snapshot"].toString();
+    QFile blob(dir.filePath(hash + ".utf8"));
+    CHECK(blob.exists() && blob.open(QIODevice::WriteOnly));
+    CHECK(blob.write("corrupt") == 7);
+    blob.close();
+    CHECK(!restarted.load(loaded, error) && !error.isEmpty());
+    CHECK(loaded.tabs[0].content == "new text");
+    CHECK(damaged.open(QIODevice::WriteOnly));
+    CHECK(damaged.write("{") == 1);
+    damaged.close();
+    CHECK(!restarted.load(loaded, error) && !error.isEmpty());
+    CHECK(loaded.tabs[0].content == "new text");
+    return 0;
+}
