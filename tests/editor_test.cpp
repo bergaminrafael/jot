@@ -198,25 +198,44 @@ private slots:
         QCOMPARE(editor.text(), QString("(xyz) (xyz)"));
     }
 
+    void markup() {
+        Editor editor({}, {});
+        QString error;
+        editor.setText("<html><body><p>Olá <b>mundo</b></p></body></html>");
+        QVERIFY(editor.format({}, false, error));
+        QCOMPARE(editor.text(), QString("<html>\n  <body>\n    <p>Olá <b>mundo</b></p>\n  </body>\n</html>"));
+        editor.undo();
+        QCOMPARE(editor.text(), QString("<html><body><p>Olá <b>mundo</b></p></body></html>"));
+        editor.setLanguage("XML");
+        editor.setText("á <a><b/></a> fim");
+        editor.setSelection(0, 2, 0, 13);
+        QVERIFY(editor.format({}, false, error));
+        QCOMPARE(editor.text(), QString("á <a>\n  <b/>\n</a> fim"));
+        QCOMPARE(editor.selectedText(), QString("<a>\n  <b/>\n</a>"));
+        editor.setText("<a><b></a>");
+        QVERIFY(!editor.format({}, false, error));
+        QCOMPARE(editor.text(), QString("<a><b></a>"));
+    }
+
     void json() {
         const QByteArray raw = "{\"z\":9007199254740993,\"a\":1.200,\"x\":[\"🥭\",\"a \\\" b\",{},[]],\"a\":2}";
         TabState state;
         state.content = raw;
         Editor editor(state, {});
         QString error;
-        QVERIFY(editor.formatJson(false, error));
+        QVERIFY(editor.format("JSON", false, error));
         QVERIFY(editor.data().startsWith("{\n  \"z\": 9007199254740993,\n  \"a\": 1.200,"));
-        QVERIFY(editor.formatJson(true, error));
+        QVERIFY(editor.format("JSON", true, error));
         QCOMPARE(editor.data(), raw);
         editor.undo();
         editor.undo();
         QCOMPARE(editor.data(), raw);
         editor.setText("antes [1,2] fim");
         editor.setSelection(0, 6, 0, 11);
-        QVERIFY(editor.formatJson(false, error));
+        QVERIFY(editor.format("JSON", false, error));
         QCOMPARE(editor.data(), QByteArray("antes [\n  1,\n  2\n] fim"));
         editor.setText("incompleto {");
-        QVERIFY(!editor.formatJson(false, error));
+        QVERIFY(!editor.format("JSON", false, error));
         QCOMPARE(editor.data(), QByteArray("incompleto {"));
     }
 

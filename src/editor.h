@@ -19,7 +19,7 @@ public:
     void setSize(int pixels);
     void setWrap(bool wrap);
     void selectNext();
-    bool formatJson(bool compact, QString &error);
+    bool format(QString language, bool compact, QString &error);
     bool transformLines(LineOp op, QString &error);
     bool search(const QString &query, bool previous = false);
     bool dirty = false;

@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "markup.h"
 
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -263,19 +264,36 @@ bool Editor::transformLines(LineOp op, QString &error) {
     return true;
 }
 
-bool Editor::formatJson(bool compact, QString &error) {
+bool Editor::format(QString language, bool compact, QString &error) {
     if (SendScintilla(SCI_GETSELECTIONS) != 1) {
-        error = "Use uma única seleção para formatar JSON.";
+        error = "Use uma única seleção para formatar o texto.";
         return false;
     }
     const bool selected = hasSelectedText();
     const int start = selected ? SendScintilla(SCI_GETSELECTIONSTART) : 0;
     const int end = selected ? SendScintilla(SCI_GETSELECTIONEND) : length();
     if (end - start > 8 * 1024 * 1024) {
-        error = "Selecione até 8 MiB de JSON por vez.";
+        error = "Selecione até 8 MiB por vez.";
         return false;
     }
     const auto input = range(start, end);
+    if (language.isEmpty()) {
+        const auto prefix = input.trimmed().left(80).toLower();
+        if (prefix.startsWith('{') || prefix.startsWith('[')) language = "JSON";
+        else if (tab.language == "HTML" || tab.language == "XML") language = tab.language;
+        else if (prefix.startsWith("<!doctype html") || prefix.startsWith("<html")) language = "HTML";
+        else if (prefix.startsWith("<?xml")) language = "XML";
+        else if (prefix.startsWith('<')) {
+            error = "Escolha HTML ou XML no menu Formatar para este trecho.";
+            return false;
+        }
+    }
+    if (language == "XML" || language == "HTML") {
+        QByteArray result;
+        if (!formatMarkup(input, language == "HTML", result, error)) return false;
+        if (result != input) replaceRange(start, end, result, selected);
+        return true;
+    }
     QJsonParseError issue;
     if (QJsonDocument::fromJson(input, &issue).isNull()) {
         error = QString("Esperava um objeto ou uma lista JSON. Verifique o byte %1.").arg(issue.offset);

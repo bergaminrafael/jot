@@ -252,13 +252,19 @@ void Window::commands(QMenu *menu) {
         const auto line = QInputDialog::getInt(this, "Ir para linha", "Linha", row + 1, 1, editor->lines(), 1, &ok);
         if (ok) editor->setCursorPosition(line - 1, 0);
     });
-    auto json = [this](bool compact) {
+    auto format = [this](QString language = {}, bool compact = false) {
         QString error;
-        if (!current()->formatJson(compact, error))
-            QMessageBox::warning(this, "Formatar JSON", error);
+        if (!current()->format(language, compact, error)) {
+            QMessageBox warning(QMessageBox::Warning, "Formatar", error, QMessageBox::Ok, this);
+            warning.setTextFormat(Qt::PlainText);
+            warning.exec();
+        }
     };
-    command("Formatar JSON", "Ctrl+Shift+F", [json] { json(false); });
-    command("Compactar JSON", "", [json] { json(true); });
+    command("Formatar texto", "Ctrl+Shift+F", [format] { format(); });
+    auto *formats = menu->addMenu("Formatar como");
+    for (const auto &name : {"JSON", "XML", "HTML"})
+        formats->addAction(Style::fileIcon(name), name, this, [format, name] { format(name); });
+    formats->addAction("Compactar JSON", this, [format] { format("JSON", true); });
     auto *lines = menu->addMenu("Linhas");
     auto lineOp = [this, lines](QString label, LineOp op) {
         lines->addAction(label, this, [this, op] {
