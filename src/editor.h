@@ -2,6 +2,7 @@
 
 #include "session.h"
 #include <Qsci/qsciscintilla.h>
+#include <optional>
 
 class Editor final : public QsciScintilla {
 public:
@@ -23,8 +24,16 @@ public:
     bool dirty = false;
 protected:
     void keyPressEvent(QKeyEvent *event) override;
+    void inputMethodEvent(QInputMethodEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 private:
     void updateGutter();
+    void splitColumn();
+    bool surround(const QString &text);
+    void toggleCursor(QPoint point);
+    std::optional<QPoint> pendingClick;
     int sizePx;
     int digits = 0;
 };

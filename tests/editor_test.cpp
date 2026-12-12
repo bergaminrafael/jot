@@ -38,6 +38,138 @@ private slots:
         QCOMPARE(editor.data(), tab.content);
     }
 
+    void surroundSelection() {
+        Editor editor({}, {});
+        for (auto pair : QStringList{"\"\"", "''", "[]", "()", "{}", "``"}) {
+            editor.setText("já café ☕");
+            editor.setSelection(0, 7, 0, 3);
+            QTest::keyClicks(&editor, pair.first(1));
+            QCOMPARE(editor.text(), QString("já ") + pair[0] + QString("café") + pair[1] + " ☕");
+            QCOMPARE(editor.selectedText(), QString("café"));
+            QCOMPARE(editor.SendScintilla(Editor::SCI_GETCURRENTPOS), 5);
+            editor.undo();
+            QCOMPARE(editor.text(), QString("já café ☕"));
+        }
+        editor.setText("um\r\ndois");
+        editor.selectAll();
+        QInputMethodEvent commit;
+        commit.setCommitString("'");
+        QApplication::sendEvent(&editor, &commit);
+        QCOMPARE(editor.data(), QByteArray("'um\r\ndois'"));
+        QTest::keyClicks(&editor, "(");
+        QCOMPARE(editor.data(), QByteArray("'(um\r\ndois)'"));
+        editor.setText("");
+        QTest::keyClicks(&editor, "['");
+        QCOMPARE(editor.data(), QByteArray("['"));
+    }
+
+    void mixedSelections() {
+        Editor editor({}, {});
+        editor.setText("um dois");
+        editor.setSelection(0, 0, 0, 2);
+        editor.SendScintilla(Editor::SCI_ADDSELECTION, 7, 7);
+        QTest::keyClicks(&editor, "[");
+        QCOMPARE(editor.text(), QString("[um] dois["));
+        QTest::keyClicks(&editor, "x");
+        QCOMPARE(editor.text(), QString("[x] dois[x"));
+        editor.undo();
+        editor.undo();
+        QCOMPARE(editor.text(), QString("um dois"));
+    }
+
+    void wordSelection() {
+        Editor editor({}, {});
+        editor.setText("ação   verde\tazul");
+        editor.setCursorPosition(0, 0);
+        const auto word = Qt::ControlModifier | Qt::ShiftModifier;
+        QTest::keyClick(&editor, Qt::Key_Right, word);
+        QCOMPARE(editor.selectedText(), QString("ação"));
+        QTest::keyClick(&editor, Qt::Key_Right, word);
+        QCOMPARE(editor.selectedText(), QString("ação   verde"));
+        editor.setCursorPosition(0, 12);
+        QTest::keyClick(&editor, Qt::Key_Left, word);
+        QCOMPARE(editor.selectedText(), QString("verde"));
+        editor.setCursorPosition(0, 0);
+        QTest::keyClick(&editor, Qt::Key_Right, Qt::ControlModifier);
+        QCOMPARE(editor.SendScintilla(Editor::SCI_GETCURRENTPOS), QByteArray("ação   ").size());
+    }
+
+    void columnEditing() {
+        Editor editor({}, {});
+        editor.resize(600, 400);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowActive(&editor));
+        editor.setText("um A\ndois B\ntrês C");
+        editor.setCursorPosition(0, 0);
+        for (int i = 0; i < 2; ++i)
+            QTest::keyClick(&editor, Qt::Key_Down, Qt::AltModifier | Qt::ShiftModifier);
+        QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 3);
+        QTest::keyClick(&editor, Qt::Key_Right, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 3);
+        QTest::keyClicks(&editor, "[");
+        QCOMPARE(editor.text(), QString("[um] A\n[dois] B\n[três] C"));
+        QTest::keyClicks(&editor, "x");
+        QCOMPARE(editor.text(), QString("[x] A\n[x] B\n[x] C"));
+        QTest::keyClick(&editor, Qt::Key_Left, Qt::ShiftModifier);
+        QTest::keyClick(&editor, Qt::Key_Delete);
+        QCOMPARE(editor.text(), QString("[] A\n[] B\n[] C"));
+        QTest::keyClick(&editor, Qt::Key_End);
+        QTest::keyClick(&editor, Qt::Key_Backspace);
+        QCOMPARE(editor.text(), QString("[] \n[] \n[] "));
+        QTest::keyClick(&editor, Qt::Key_Escape);
+        QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 1);
+    }
+
+    void mouseCursors() {
+        Editor editor({}, {});
+        editor.resize(600, 400);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowActive(&editor));
+        editor.setText("a b\nc d\ne f");
+        const auto point = [&](int pos) {
+            return QPoint(editor.SendScintilla(Editor::SCI_POINTXFROMPOSITION, 0, pos),
+                          editor.SendScintilla(Editor::SCI_POINTYFROMPOSITION, 0, pos) + 5);
+        };
+        auto *view = editor.viewport();
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point(8));
+        for (int pos : {2, 4, 4})
+            QTest::mouseClick(view, Qt::LeftButton, Qt::ControlModifier, point(pos));
+        QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 2);
+        QTest::keyClick(&editor, Qt::Key_Right, Qt::ShiftModifier);
+        QTest::keyClicks(&editor, "\"");
+        QCOMPARE(editor.text(), QString("a \"b\"\nc d\n\"e\" f"));
+        QCOMPARE(editor.SendScintilla(Editor::SCI_GETCURRENTPOS), 4);
+        editor.undo();
+        QCOMPARE(editor.text(), QString("a b\nc d\ne f"));
+        for (auto mod : {Qt::ControlModifier, Qt::AltModifier}) {
+            editor.setText("a b\nc d\ne f");
+            QTest::mousePress(view, Qt::LeftButton, mod, point(0));
+            QMouseEvent move(QEvent::MouseMove, point(8), view->mapToGlobal(point(8)),
+                             Qt::NoButton, Qt::LeftButton, mod);
+            QApplication::sendEvent(view, &move);
+            QTest::mouseRelease(view, Qt::LeftButton, mod, point(8));
+            QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 3);
+            QTest::keyClicks(&editor, "!");
+            QTest::keyClick(&editor, Qt::Key_Right, Qt::ShiftModifier);
+            QTest::keyClicks(&editor, "z");
+            QCOMPARE(editor.text(), QString("!z b\n!z d\n!z f"));
+        }
+    }
+
+    void multipleOccurrences() {
+        Editor editor({}, {});
+        editor.setText("abc abc");
+        editor.setCursorPosition(0, 0);
+        for (int i = 0; i < 2; ++i)
+            QTest::keyClick(&editor, Qt::Key_D, Qt::ControlModifier);
+        QTest::keyClicks(&editor, "(");
+        QCOMPARE(editor.text(), QString("(abc) (abc)"));
+        QTest::keyClick(&editor, Qt::Key_Left);
+        QTest::keyClick(&editor, Qt::Key_D, Qt::ControlModifier);
+        QTest::keyClicks(&editor, "xyz");
+        QCOMPARE(editor.text(), QString("(xyz) (xyz)"));
+    }
+
     void json() {
         const QByteArray raw = "{\"z\":9007199254740993,\"a\":1.200,\"x\":[\"🥭\",\"a \\\" b\",{},[]],\"a\":2}";
         TabState state;
@@ -78,6 +210,9 @@ private slots:
             QTest::keyClick(window.current(), Qt::Key_D, Qt::ControlModifier);
             QTest::keyClick(window.current(), Qt::Key_D, Qt::ControlModifier);
             QCOMPARE(window.current()->SendScintilla(Editor::SCI_GETSELECTIONS), 2);
+            QTest::keyClick(window.current(), Qt::Key_F, Qt::ControlModifier);
+            QCOMPARE(window.findChild<QLineEdit *>()->text(), QString("gato"));
+            QTest::keyClick(window.findChild<QLineEdit *>(), Qt::Key_Escape);
             QTest::keyClicks(window.current(), "lua");
             QCOMPARE(window.current()->data(), QByteArray("lua lua"));
             QTest::keyClick(window.current(), Qt::Key_N, Qt::ControlModifier);

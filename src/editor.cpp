@@ -2,7 +2,6 @@
 
 #include <QFileInfo>
 #include <QJsonDocument>
-#include <QKeyEvent>
 #include <QSet>
 #include <Qsci/qscilexerbash.h>
 #include <Qsci/qscilexercpp.h>
@@ -95,7 +94,6 @@ Editor::Editor(TabState state, const Session &settings, QWidget *parent)
     SendScintilla(SCI_SETMULTIPASTE, SC_MULTIPASTE_EACH);
     SendScintilla(SCI_SETADDITIONALCARETFORE, accent);
     SendScintilla(SCI_SETADDITIONALSELBACK, QColor("#435977"));
-    SendScintilla(SCI_SETRECTANGULARSELECTIONMODIFIER, SCMOD_ALT);
     SendScintilla(SCI_SETVIRTUALSPACEOPTIONS, SCVS_RECTANGULARSELECTION);
     SendScintilla(SCI_SETMARGINLEFT, 0, 18);
     SendScintilla(SCI_SETMARGINRIGHT, 0, 14);
@@ -211,27 +209,6 @@ void Editor::updateGutter() {
 void Editor::setWrap(bool wrap) {
     setWrapMode(wrap ? WrapWord : WrapNone);
     setHorizontalScrollBarPolicy(wrap ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
-}
-
-void Editor::selectNext() {
-    if (SendScintilla(SCI_GETSELECTIONEMPTY)) {
-        const int pos = SendScintilla(SCI_GETCURRENTPOS);
-        SendScintilla(SCI_SETSEL, SendScintilla(SCI_WORDSTARTPOSITION, pos, 1),
-                      SendScintilla(SCI_WORDENDPOSITION, pos, 1));
-    } else {
-        SendScintilla(SCI_SETSEARCHFLAGS, SCFIND_MATCHCASE);
-        SendScintilla(SCI_TARGETWHOLEDOCUMENT);
-        SendScintilla(SCI_MULTIPLESELECTADDNEXT);
-    }
-    SendScintilla(SCI_SCROLLCARET);
-}
-
-void Editor::keyPressEvent(QKeyEvent *event) {
-    if (event->modifiers() == Qt::ControlModifier && event->key() == Qt::Key_D) {
-        selectNext();
-        return;
-    }
-    QsciScintilla::keyPressEvent(event);
 }
 
 bool Editor::search(const QString &query, bool previous) {

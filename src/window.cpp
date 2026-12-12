@@ -552,9 +552,14 @@ void Window::toggleSearch(bool visible) {
     findBar->setVisible(visible);
     if (visible) {
         auto *e = current();
-        if (e->hasSelectedText() && e->SendScintilla(Editor::SCI_GETSELECTIONEND) -
-            e->SendScintilla(Editor::SCI_GETSELECTIONSTART) < 512 && !e->selectedText().contains('\n'))
-            query->setText(e->selectedText());
+        // QScintilla's selectedText() assumes a single contiguous range.
+        const int main = e->SendScintilla(Editor::SCI_GETMAINSELECTION);
+        const int start = e->SendScintilla(Editor::SCI_GETSELECTIONNSTART, main);
+        const int end = e->SendScintilla(Editor::SCI_GETSELECTIONNEND, main);
+        if (end > start && end - start < 512) {
+            const auto selection = e->text(start, end);
+            if (!selection.contains('\n')) query->setText(selection);
+        }
         query->setFocus();
         query->selectAll();
     } else current()->setFocus();

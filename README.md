@@ -20,9 +20,18 @@ Com o projeto compilado, execute `./build/jot` ou `./build/jot arquivo.json nota
 | Alternar quebra visual | Alt+Z |
 | Buscar, próxima ocorrência, anterior | Ctrl+F, F3, Shift+F3 |
 | Adicionar ocorrência à seleção | Ctrl+D |
-| Selecionar em retângulo | Alt + arrastar |
+| Adicionar ou remover um cursor | Ctrl + clique ou Alt + clique |
+| Selecionar em coluna | Ctrl + arrastar ou Alt + arrastar |
+| Estender a coluna pelo teclado | Alt+Shift+↑ ou Alt+Shift+↓ |
+| Selecionar por caractere em cada cursor | Shift+← ou Shift+→ |
+| Selecionar até o fim ou início da palavra | Ctrl+Shift+→ ou Ctrl+Shift+← |
+| Voltar ao cursor principal | Esc |
 | Formatar objeto ou lista JSON | Ctrl+Shift+F |
 | Ajustar fonte, restaurar tamanho | Ctrl+mais, Ctrl+menos, Ctrl+0 |
+
+Com texto selecionado, digite aspas simples, aspas duplas, uma crase, `(`, `[` ou `{`. O Jot envolve cada seleção e mantém o texto interno selecionado. Ctrl+Z desfaz a operação inteira. Em um cursor sem seleção, o Jot insere apenas o caractere digitado.
+
+Para colocar aspas na primeira palavra de várias linhas, posicione o cursor no início da primeira linha e estenda a coluna com Alt+Shift+↓. Pressione Ctrl+Shift+→ e digite `"`. Cada seleção termina no fim da palavra, mesmo com palavras de tamanhos diferentes. Sem Shift, Ctrl+→ continua avançando até o início da palavra seguinte.
 
 O menu também compacta JSON, ordena linhas por bytes UTF-8 e remove duplicatas, preservando a primeira ocorrência. As operações de linha abrangem as linhas tocadas pela seleção ou o documento inteiro. O formatador preserva a ordem das chaves, chaves repetidas e a representação dos números. Cada transformação pode ser desfeita com Ctrl+Z.
 
