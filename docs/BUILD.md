@@ -18,18 +18,23 @@ ctest --test-dir build --output-on-failure --timeout 60
 
 For Ubuntu 26.04 add `qt6-svg-plugins`. On the original development machine with Qt runtimes and build tools already installed, `./tools/ubuntu-deps` can extract missing development packages into `.deps/usr` without sudo. Run it before `./tools/fast-qsci`. This helper expects Ubuntu's multiarch layout.
 
-The QScintilla build verifies the pinned upstream archive, applies the [accessibility patch](../tools/qsci-offsets.patch) and builds the shared library with qmake6. Source releases include the upstream archive in `.deps/qsci`, so this step does not require a second download. Set `JOBS=2` to limit parallelism. For a quick development build with system QScintilla headers and libraries installed, skip this step and configure from a fresh checkout. Release packaging requires the patched build.
+The QScintilla build verifies the pinned upstream archive, applies the [accessibility and text layout patch](../tools/qsci-offsets.patch) and builds the shared library with qmake6. Source releases include the upstream archive in `.deps/qsci`, so this step does not require a second download. Set `JOBS=2` to limit parallelism. For a quick development build with system QScintilla headers and libraries installed, skip this step and configure from a fresh checkout. Release packaging requires the patched build.
 
 ## Test and benchmark
 
-CTest exercises file handling, session recovery, keyboard and mouse editing, folder navigation, search, formatting, line transforms, synchronized comparison, single-instance forwarding and restart after a forced termination. The tests use temporary directories. Run the benchmark separately.
+CTest exercises external file changes, conflicting saves, recovery after interrupting writes to session files and the session index, keyboard and mouse editing, folder navigation, search, formatting, line transforms, synchronized comparison, single-instance forwarding and restart after a forced termination. The tests use temporary directories. Run the benchmark separately.
 
 ```bash
 cmake --build build --target jot_bench
-QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME='' QT_QPA_PLATFORMTHEME_QT6='' ./build/jot_bench
+export QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME='' QT_QPA_PLATFORMTHEME_QT6=''
+for mode in log long tabs; do
+  ./build/jot_bench "$mode"
+done
 ```
 
-It creates a 100 MiB log with 128-byte lines. Timings cover window creation, opening the cached file through first capture, typing at the end, and a synchronous session checkpoint. This leaves out compositor latency and extremely long lines.
+Each mode creates temporary ASCII logs padded with spaces. `log` opens 100 MiB with 128-byte lines. `long` opens eight 1 MiB lines. `tabs` opens four 25 MiB files and edits each one.
+
+Timings cover window creation, opening cached files through the first capture, typing near the end, a synchronous session checkpoint and a second checkpoint after editing one tab again. Each stage reports the process peak resident memory so far. These tests exclude compositor latency and cold disk reads. Long Unicode lines still use Qt’s full layout algorithm.
 
 ## Architecture
 

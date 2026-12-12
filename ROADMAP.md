@@ -12,9 +12,9 @@ Os itens marcados já foram verificados. Os atalhos dos recursos futuros são pr
 - [x] Detectar conflitos ao salvar um arquivo alterado em disco e pedir confirmação antes de sobrescrever.
 - [x] Medir a abertura, a edição no fim e a gravação da sessão com um arquivo de 100 MiB.
 - [x] Preparar o GitHub Actions e testar localmente a instalação, a atualização e a remoção com preservação dos rascunhos.
-- [ ] Revisar falhas e casos extremos ao abrir, salvar, fechar e recuperar abas. Cobrir interrupções durante a gravação da sessão.
-- [ ] Avisar quando um arquivo aberto mudar ou desaparecer no disco. Permitir recarregar ou manter o texto local sem descartar edições silenciosamente.
-- [ ] Revisar desempenho e consumo de memória com arquivos grandes, linhas longas e várias abas modificadas.
+- [x] Revisar falhas e casos extremos ao abrir, salvar, fechar e recuperar abas. Cobrir interrupções durante a gravação da sessão.
+- [x] Avisar quando um arquivo aberto mudar ou desaparecer no disco. Permitir recarregar ou manter o texto local sem descartar edições silenciosamente.
+- [x] Revisar desempenho e consumo de memória com arquivos grandes, linhas longas e várias abas modificadas.
 - [ ] Publicar o repositório no GitHub, validar o fluxo de build e publicar a versão `v0.1.0`. Testar a instalação por `curl | bash` a partir da release pública.
 
 O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir os testes e gerar os pacotes.

@@ -93,6 +93,8 @@ Choose **Comparar com…** and select another open tab. Its text appears on the 
 
 Closing the window saves the session. Closing a tab asks before discarding pending edits. Jot keeps **unencrypted** recovery copies in `$XDG_STATE_HOME/jot/session` (normally `~/.local/state/jot/session`). It schedules background saves every 900 ms while editing. A crash can lose recent edits. Only an explicit save writes changes back to the original file.
 
+Jot checks open files for external changes in the background once a second. Choose **Recarregar** to reload from disk or **Manter na aba** to keep the local copy in your session. Reloading asks before discarding edits. If the file disappears, **Salvar como…** lets you save elsewhere. Saving over a different version requires confirmation.
+
 Jot currently accepts UTF-8 files up to 256 MiB. Automatic highlighting is disabled for newly opened files above 8 MiB. Formatting accepts up to 8 MiB at a time with 32 MiB of output. Markup is limited to 500,000 elements and 1,000 levels. Line operations handle up to 2 million lines at a time. Replace all accepts up to 32 MiB and replacement output is limited to 64 MiB. Comparison allows 8 MiB and 100,000 lines per tab, with a 10-second timeout for GNU diff. Line ending changes count as differences. Extremely long lines and large selections can use significant memory. The [build guide](docs/BUILD.md) includes tests, architecture notes and planned work.
 
 ## License
