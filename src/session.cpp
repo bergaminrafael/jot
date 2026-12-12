@@ -152,6 +152,14 @@ bool SessionStore::load(Session &session, QString &error)
     return true;
 }
 
+// Drop the shared bytes before the GUI takes a fresh copy. Keep the digest
+// until the replacement index commits so rollback and cleanup still work.
+void SessionStore::releaseContent(const QString &id)
+{
+    auto entry = snapshots.find(id);
+    if (entry != snapshots.end()) entry->bytes.clear();
+}
+
 bool SessionStore::save(const Session &session, QString &error)
 {
     error.clear();
@@ -183,7 +191,7 @@ bool SessionStore::save(const Session &session, QString &error)
         if (t.needsSnapshot()) {
             // QByteArray shares storage with the tab until its contents change.
             auto snapshot = snapshots.value(t.id);
-            if (snapshot.digest.isEmpty() || snapshot.bytes != t.content) {
+            if (snapshot.bytes.isNull() || snapshot.bytes != t.content) {
                 if (!t.content.isValidUtf8())
                     return invalid(error);
                 snapshot = {digest(t.content), t.content};

@@ -457,10 +457,12 @@ bool Window::start(const QStringList &paths) {
     }
     wrap->setChecked(settings.wrap);
     settings.fontSize = qBound(10, settings.fontSize, 32);
-    const int active = settings.active;
+    int active = settings.active;
     QStringList skipped;
-    for (auto &tab : settings.tabs) {
+    for (int index = 0; index < settings.tabs.size(); ++index) {
+        auto &tab = settings.tabs[index];
         if (!tab.needsSnapshot() && !loadDisk(tab, error)) {
+            if (index < settings.active) --active;
             skipped << tab.path + " — " + error;
             continue;
         }
@@ -589,7 +591,12 @@ void Window::schedule() {
 
 Session Window::collect() {
     Session snapshot = settings;
-    for (int i = 0; i < stack->count(); ++i) snapshot.tabs.append(at(i)->snapshot());
+    // Both callers wait for the previous writer before touching its cache.
+    for (int i = 0; i < stack->count(); ++i) {
+        auto *editor = at(i);
+        if (editor->dirty) store.releaseContent(editor->tab.id);
+        snapshot.tabs.append(editor->snapshot());
+    }
     snapshot.active = qMax(0, stack->currentIndex());
     return snapshot;
 }

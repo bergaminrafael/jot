@@ -27,6 +27,7 @@ public:
     explicit SessionStore(QString directory);
     bool load(Session &session, QString &error);
     bool save(const Session &session, QString &error);
+    void releaseContent(const QString &id);
 
 private:
     struct Snapshot {

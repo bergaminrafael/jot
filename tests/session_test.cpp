@@ -7,6 +7,10 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QTemporaryDir>
+#include <csignal>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #define CHECK(expr) do { if (!(expr)) { qCritical() << __LINE__ << #expr << error; return 1; } } while (false)
 
@@ -92,6 +96,42 @@ int main(int argc, char **argv) {
     CHECK(restarted.save(loaded, error) && shared.exists());
     loaded.tabs[2].modified = false;
     CHECK(restarted.save(loaded, error) && !shared.exists() && unrelated.exists());
+
+    // Interrupt a real save during the second blob and, separately, during
+    // the index write. Limit only the child and require the expected signal.
+    for (bool interruptIndex : {false, true}) {
+        const auto pid = fork();
+        CHECK(pid >= 0);
+        if (pid == 0) {
+            Session pending = loaded;
+            pending.tabs[0].content = "replacement";
+            pending.tabs[1].modified = true;
+            pending.tabs[1].content = interruptIndex ? QByteArray("another") : QByteArray(8192, 'x');
+            const rlimit limit{512, 512};
+            const rlimit noCore{0, 0};
+            std::signal(SIGXFSZ, SIG_DFL);
+            if (setrlimit(RLIMIT_CORE, &noCore) || setrlimit(RLIMIT_FSIZE, &limit)) _exit(2);
+            restarted.save(pending, error);
+            _exit(3);
+        }
+        int status = 0;
+        CHECK(waitpid(pid, &status, 0) == pid);
+        CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGXFSZ);
+        SessionStore recovery(temp.path());
+        Session previous;
+        CHECK(recovery.load(previous, error));
+        CHECK(previous.tabs.size() == 3 && previous.active == loaded.active);
+        CHECK(previous.tabs[0].content == "new text" && !previous.tabs[1].modified);
+        CHECK(recovery.save(previous, error));
+    }
+    // Releasing a cached buffer must not mistake an edit to empty for a
+    // cache hit and restore old text.
+    restarted.releaseContent("a");
+    loaded.tabs[0].content.clear();
+    CHECK(restarted.save(loaded, error));
+    CHECK(restarted.load(loaded, error) && loaded.tabs[0].content.isEmpty());
+    loaded.tabs[0].content = "new text";
+    CHECK(restarted.save(loaded, error));
 
     QFile damaged(dir.filePath("session.json"));
     CHECK(damaged.open(QIODevice::ReadOnly));
