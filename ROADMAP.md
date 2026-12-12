@@ -14,7 +14,6 @@ Os itens marcados já foram verificados. Os atalhos dos recursos futuros são pr
 - [x] Preparar o GitHub Actions e testar localmente a instalação, a atualização e a remoção com preservação dos rascunhos.
 - [ ] Revisar falhas e casos extremos ao abrir, salvar, fechar e recuperar abas. Cobrir interrupções durante a gravação da sessão.
 - [ ] Avisar quando um arquivo aberto mudar ou desaparecer no disco. Permitir recarregar ou manter o texto local sem descartar edições silenciosamente.
-- [ ] Restaurar tamanho e estado da janela. Recuperar a posição quando o ambiente permitir, respeitando o [posicionamento de janelas no Wayland](https://doc.qt.io/qt-6/application-windows.html#wayland-peculiarities).
 - [ ] Revisar desempenho e consumo de memória com arquivos grandes, linhas longas e várias abas modificadas.
 - [ ] Publicar o repositório no GitHub, validar o fluxo de build e publicar a versão `v0.1.0`. Testar a instalação por `curl | bash` a partir da release pública.
 
@@ -62,6 +61,10 @@ O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir 
 - [ ] Oferecer histórico local de versões.
 - [ ] Aprimorar a comparação de arquivos com base no uso diário.
 - [ ] Disponibilizar pacotes para mais distribuições Linux.
+
+## Teste em outro ambiente · sem versão definida
+
+- [ ] **Restaurar a janela entre sessões**. Ao publicar o repositório, abrir uma issue com a etiqueta `need help` para testar em outro ambiente, de preferência X11 e um compositor Wayland diferente do Niri. Verificar tamanho, estado maximizado e posição após fechar e reabrir, inclusive ao desconectar um monitor. Registrar ambiente, versão do Qt e resultado. O [posicionamento no Wayland](https://doc.qt.io/qt-6/application-windows.html#wayland-peculiarities) depende do compositor. Este trabalho fica fora da 0.1.0.
 
 ## Limites do projeto
 
