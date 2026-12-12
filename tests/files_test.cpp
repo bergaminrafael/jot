@@ -25,48 +25,48 @@ int main(int argc, char **argv)
     using Result = WriteResult;
 
     CHECK(!readFile(path, file, error));
-    CHECK(writeFile(path, text, true, {}, false, hash, error) == Result::Saved);
+    CHECK(writeFile(path, text, true, {}, hash, error) == Result::Saved);
     CHECK(error.isEmpty());
     CHECK(hash == QCryptographicHash::hash("\xef\xbb\xbf" + text, QCryptographicHash::Sha256));
     CHECK(readFile(path, file, error));
-    CHECK(file.content == text && file.bom && file.hash == hash);
+    CHECK(file.content == text && file.bom && file.version.hash == hash);
     const auto original = hash;
-    CHECK(writeFile(path, "novo", false, {}, false, hash, error) == Result::Conflict);
+    CHECK(writeFile(path, "novo", false, {}, hash, error) == Result::Conflict);
     CHECK(hash == original);
-    CHECK(writeFile(path, "edição externa", false, hash, false, hash, error) == Result::Saved);
-    CHECK(writeFile(path, "novo", false, original, false, hash, error) == Result::Conflict);
+    CHECK(writeFile(path, "edição externa", false, hash, hash, error) == Result::Saved);
+    CHECK(writeFile(path, "novo", false, original, hash, error) == Result::Conflict);
     CHECK(readFile(path, file, error) && file.content == "edição externa" && !file.bom);
-    CHECK(writeFile(path, {}, false, original, true, hash, error) == Result::Saved);
-    CHECK(readFile(path, file, error) && file.content.isEmpty() && file.hash == hash);
+    CHECK(writeFile(path, {}, false, hash, hash, error) == Result::Saved);
+    CHECK(readFile(path, file, error) && file.content.isEmpty() && file.version.hash == hash);
 
     CHECK(QFile::remove(path));
-    CHECK(writeFile(path, text, false, hash, false, hash, error) == Result::Conflict);
+    CHECK(writeFile(path, text, false, hash, hash, error) == Result::Conflict);
     CHECK(!QFile::exists(path));
-    CHECK(writeFile(path, text, false, hash, true, hash, error) == Result::Saved);
+    CHECK(writeFile(path, text, false, {}, hash, error) == Result::Saved);
 
     CHECK(QFile::link(path, link));
-    CHECK(writeFile(link, "teste", false, hash, false, hash, error) == Result::Saved);
+    CHECK(writeFile(link, "teste", false, hash, hash, error) == Result::Saved);
     CHECK(QFileInfo(link).isSymLink());
     CHECK(readFile(path, file, error) && file.content == "teste");
     CHECK(QFile::remove(path));
-    CHECK(writeFile(link, "erro", false, {}, true, hash, error) == Result::Error);
+    CHECK(writeFile(link, "erro", false, {}, hash, error) == Result::Error);
     CHECK(QFileInfo(link).isSymLink() && !QFileInfo::exists(path));
     CHECK(QFile::remove(link));
-    CHECK(writeFile(path, text, false, {}, false, hash, error) == Result::Saved);
+    CHECK(writeFile(path, text, false, {}, hash, error) == Result::Saved);
     CHECK(::link(QFile::encodeName(path), QFile::encodeName(link)) == 0);
-    CHECK(writeFile(path, {}, false, hash, true, hash, error) == Result::Error);
+    CHECK(writeFile(path, {}, false, hash, hash, error) == Result::Error);
     CHECK(readFile(link, file, error) && file.content == text);
     CHECK(QFile::remove(link));
 
     CHECK(::mkfifo(QFile::encodeName(link), 0600) == 0);
     CHECK(!readFile(link, file, error));
-    CHECK(writeFile(link, {}, false, {}, true, hash, error) == Result::Error);
+    CHECK(writeFile(link, {}, false, {}, hash, error) == Result::Error);
     CHECK(!readFile(dir.path(), file, error));
-    CHECK(writeFile(dir.path(), {}, false, {}, true, hash, error) == Result::Error);
+    CHECK(writeFile(dir.path(), {}, false, {}, hash, error) == Result::Error);
 
     QFile raw(path);
     for (const auto &bad : {QByteArray("a\0b", 3), QByteArray("\xc3"), QByteArray("\xc0\xaf")}) {
-        CHECK(writeFile(path, bad, false, {}, true, hash, error) == Result::Error);
+        CHECK(writeFile(path, bad, false, {}, hash, error) == Result::Error);
         CHECK(raw.open(QIODevice::WriteOnly));
         CHECK(raw.write(bad) == bad.size());
         raw.close();

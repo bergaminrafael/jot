@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -44,6 +45,21 @@ bool openRegular(const QString &path, QFile &file, QString &error)
     return error.isEmpty();
 }
 
+DiskVersion metadata(const QString &path)
+{
+    DiskVersion result;
+    struct stat st{};
+    if (::stat(QFile::encodeName(path).constData(), &st) != 0) {
+        result.state = errno == ENOENT || errno == ENOTDIR ? DiskVersion::Missing : DiskVersion::Unavailable;
+        return result;
+    }
+    result.state = S_ISREG(st.st_mode) && st.st_size <= MaxBytes ? DiskVersion::Present : DiskVersion::Unavailable;
+    result.stamp = {quint64(st.st_dev), quint64(st.st_ino), quint64(st.st_size),
+                    quint64(st.st_mtim.tv_sec), quint64(st.st_mtim.tv_nsec),
+                    quint64(st.st_ctim.tv_sec), quint64(st.st_ctim.tv_nsec)};
+    return result;
+}
+
 // Atomic replacement must preserve symlinks and must never split hard links.
 QString destination(const QString &path, struct stat &st, QString &error)
 {
@@ -64,30 +80,51 @@ QString destination(const QString &path, struct stat &st, QString &error)
 }
 }
 
+DiskVersion checkDisk(const QString &path, const DiskVersion &previous)
+{
+    auto version = metadata(path);
+    if (version.sameStamp(previous)) return previous;
+    if (version.state != DiskVersion::Present) return version;
+
+    QFile file;
+    QString error;
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!openRegular(path, file, error) || !hash.addData(&file) || file.error() != QFileDevice::NoError) {
+        version.state = DiskVersion::Unavailable;
+    } else {
+        // A changing file is not a reliable copy of the buffer, including
+        // when the window closes during an external write.
+        if (!metadata(path).sameStamp(version)) version.state = DiskVersion::Unavailable;
+        else version.hash = hash.result();
+    }
+    return version;
+}
+
 bool readFile(const QString &path, FileData &result, QString &error)
 {
     error.clear();
+    auto version = metadata(path);
     QFile file;
     if (!openRegular(path, file, error))
         return false;
     const auto size = qMin(file.size(), MaxBytes);
     auto bytes = file.read(size + 1);
-    if (file.error() != QFileDevice::NoError || bytes.size() != size) {
+    if (file.error() != QFileDevice::NoError || bytes.size() != size || !metadata(path).sameStamp(version)) {
         error = "Não foi possível ler o arquivo inteiro. Tente novamente.";
         return false;
     }
     if (!validateText(bytes, error))
         return false;
-    const auto hash = sha256(bytes);
+    version.hash = sha256(bytes);
     const bool bom = bytes.startsWith(Bom);
     if (bom)
         bytes.remove(0, Bom.size());
-    result = {std::move(bytes), hash, bom};
+    result = {std::move(bytes), version, bom};
     return true;
 }
 
 WriteResult writeFile(const QString &path, const QByteArray &content, bool bom,
-                      const QByteArray &expectedHash, bool force, QByteArray &newHash, QString &error)
+                      const QByteArray &expectedHash, QByteArray &newHash, QString &error)
 {
     error.clear();
     if (!validateText(content, error, bom))
@@ -98,7 +135,7 @@ WriteResult writeFile(const QString &path, const QByteArray &content, bool bom,
         return WriteResult::Error;
     const bool existed = before.st_nlink != 0;
     const bool expected = !expectedHash.isEmpty();
-    if (!force && existed != expected) {
+    if (existed != expected) {
         error = existed ? "O arquivo já existe." : "O arquivo foi removido.";
         return WriteResult::Conflict;
     }
@@ -116,7 +153,7 @@ WriteResult writeFile(const QString &path, const QByteArray &content, bool bom,
     hash.addData(content);
 
     // Check the disk version just before commit, after staging the new bytes.
-    if (!force && expected) {
+    if (expected) {
         QFile original;
         if (!openRegular(target, original, error))
             return WriteResult::Error;

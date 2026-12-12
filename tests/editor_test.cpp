@@ -8,6 +8,9 @@
 
 #include <QClipboard>
 #include <QMenu>
+#include <QMessageBox>
+#include <QSaveFile>
+#include <QPushButton>
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QProcess>
@@ -684,6 +687,204 @@ private slots:
         view->setFocus();
         QTest::keyClick(view, Qt::Key_Backspace);
         QCOMPARE(model->rootPath(), dir.path());
+    }
+
+    void externalChanges() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("texto.txt");
+        auto external = [&](const QByteArray &bytes) {
+            QSaveFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(bytes), bytes.size());
+            QVERIFY(file.commit());
+        };
+        external("inicial\n");
+        Window window(dir.path());
+        QVERIFY(window.start({path}));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *editor = window.current();
+        auto *notice = window.findChild<QLabel *>("diskNotice");
+        auto *reload = window.findChild<QToolButton *>("reloadDisk");
+        auto *keep = window.findChild<QToolButton *>("keepLocal");
+        external("externa\n");
+        QTRY_VERIFY(notice->isVisible());
+        QCOMPARE(editor->data(), QByteArray("inicial\n"));
+        const auto dest = qEnvironmentVariable("JOT_SCREENSHOTS");
+        if (!dest.isEmpty()) QVERIFY(window.grab().save(dest + "/disk.png"));
+        QTest::mouseClick(reload, Qt::LeftButton);
+        QCOMPARE(editor->data(), QByteArray("externa\n"));
+        QVERIFY(!notice->isVisible());
+        QVERIFY(!editor->isUndoAvailable());
+        QVERIFY(!editor->tab.modified);
+        editor->setText("minha edição");
+        external("segunda versão");
+        QTRY_VERIFY(notice->isVisible());
+        auto reply = [&](QMessageBox::StandardButton button) {
+            QTimer::singleShot(0, &window, [button] {
+                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                QVERIFY(box);
+                box->button(button)->click();
+            });
+        };
+        reply(QMessageBox::Cancel);
+        reload->click();
+        QCOMPARE(editor->data(), QByteArray("minha edição"));
+        QVERIFY(notice->isVisible());
+        keep->click();
+        QVERIFY(!notice->isVisible());
+        QVERIFY(editor->tab.modified);
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        reply(QMessageBox::Cancel);
+        QTest::keyClick(editor, Qt::Key_S, Qt::ControlModifier);
+        FileData disk;
+        QString error;
+        QVERIFY(readFile(path, disk, error));
+        QCOMPARE(disk.content, QByteArray("segunda versão"));
+        QCOMPARE(editor->data(), QByteArray("minha edição"));
+        QVERIFY(QFile::remove(path));
+        QTRY_VERIFY(notice->isVisible());
+        QVERIFY(notice->text().contains("removido"));
+        QVERIFY(reload->text().contains("Salvar como"));
+        external("\xef\xbb\xbf" "olá\r\nlinha\r\n");
+        QTRY_COMPARE(reload->text(), QString("Recarregar"));
+        reply(QMessageBox::Yes);
+        reload->click();
+        QVERIFY(!notice->isVisible());
+        QCOMPARE(editor->data(), QByteArray("olá\r\nlinha\r\n"));
+        QCOMPARE(editor->eolMode(), Editor::EolWindows);
+        QVERIFY(editor->tab.bom);
+        QVERIFY(!editor->tab.modified);
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTest::keyClicks(editor, "abc");
+        QTest::keyClick(editor, Qt::Key_S, Qt::ControlModifier);
+        QTRY_COMPARE(editor->tab.observed.state, DiskVersion::Present);
+        QVERIFY(!notice->isVisible());
+        QVERIFY(!editor->tab.modified);
+        external(QByteArray("a\0b", 3));
+        QTRY_VERIFY(notice->isVisible());
+        const auto local = editor->data();
+        reply(QMessageBox::Ok);
+        reload->click();
+        QCOMPARE(editor->data(), local);
+        QVERIFY(notice->isVisible());
+        keep->click();
+        QVERIFY(window.close());
+        Window recovered(dir.path());
+        QVERIFY(recovered.start());
+        QCOMPARE(recovered.current()->data(), local);
+    }
+
+    void changeDuringSavePrompt() {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("teste.txt"));
+        auto write = [&](const QByteArray &text) {
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(text), text.size());
+            file.close();
+        };
+        write("original");
+        Window window(dir.path());
+        QVERIFY(window.start({file.fileName()}));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *e = window.current();
+        e->setText("local");
+        write("externo");
+        QTimer::singleShot(0, &window, [&] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(box && box->button(QMessageBox::Yes));
+            write("nova versão");
+            box->button(QMessageBox::Yes)->click();
+            QTimer::singleShot(0, &window, [] {
+                auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                QVERIFY(warning);
+                warning->accept();
+            });
+        });
+        QTest::keyClick(e, Qt::Key_S, Qt::ControlModifier);
+        QVERIFY(e->tab.modified);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("nova versão"));
+        QCOMPARE(e->data(), QByteArray("local"));
+    }
+
+    void externalWhileInactive() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("arquivo.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("original");
+        file.close();
+        {
+            Window window(dir.path());
+            QVERIFY(window.start({path}));
+            window.show();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
+            auto *e = window.current();
+            QTest::keyClick(e, Qt::Key_N, Qt::ControlModifier);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("alterado");
+            file.close();
+            QTRY_VERIFY(e->tab.diskChanged());
+            auto *notice = window.findChild<QLabel *>("diskNotice");
+            QVERIFY(!notice->isVisible());
+            window.findChild<QTabBar *>()->setCurrentIndex(0);
+            QVERIFY(notice->isVisible());
+            QVERIFY(window.checkpoint());
+            QVERIFY(window.close());
+        }
+        Window recovered(dir.path());
+        QVERIFY(recovered.start());
+        QCOMPARE(recovered.current()->data(), QByteArray("original"));
+        QVERIFY(recovered.current()->tab.modified);
+        recovered.show();
+        QTRY_VERIFY(recovered.findChild<QLabel *>("diskNotice")->isVisible());
+    }
+
+    void removedJustBeforeClose() {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("sumiu.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("última cópia");
+        file.close();
+        {
+            Window window(dir.path());
+            QVERIFY(window.start({file.fileName()}));
+            window.show();
+            QVERIFY(file.remove());
+            QVERIFY(window.close());
+        }
+        Window restored(dir.path());
+        QVERIFY(restored.start());
+        QCOMPARE(restored.current()->data(), QByteArray("última cópia"));
+        QVERIFY(restored.current()->tab.modified);
+    }
+
+    void skippedTabOnRestore() {
+        QTemporaryDir dir;
+        Session session;
+        TabState missing, active, last;
+        missing.id = "a";
+        missing.path = dir.filePath("ausente");
+        active.id = "b";
+        active.content = "ativa";
+        last.id = "c";
+        last.content = "última";
+        session.tabs = {missing, active, last};
+        session.active = 1;
+        QString error;
+        QVERIFY(SessionStore(dir.path()).save(session, error));
+        Window restored(dir.path());
+        QTimer::singleShot(0, &restored, [] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            box->accept();
+        });
+        QVERIFY(restored.start());
+        QCOMPARE(restored.current()->data(), QByteArray("ativa"));
     }
 
     void session() {

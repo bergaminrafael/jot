@@ -109,27 +109,7 @@ Editor::Editor(TabState state, const Session &settings, QWidget *parent)
     SendScintilla(SCI_SETSCROLLWIDTHTRACKING, 1);
     SendScintilla(SCI_SETIDLESTYLING, SC_IDLESTYLING_TOVISIBLE);
     setWrap(settings.wrap);
-    const auto lf = tab.content.indexOf('\n');
-    setEolMode(lf > 0 && tab.content[lf - 1] == '\r' ? EolWindows : EolUnix);
-    SendScintilla(SCI_SETUNDOCOLLECTION, 0);
-    if (!tab.content.isEmpty()) {
-        // The widget is still being constructed. Avoid copying the entire
-        // initial buffer into notifications for each connected observer.
-        const int mask = SendScintilla(SCI_GETMODEVENTMASK);
-        SendScintilla(SCI_SETMODEVENTMASK, 0);
-        SendScintilla(SCI_ALLOCATE, int(tab.content.size()) + 8192);
-        SendScintilla(SCI_ADDTEXT, tab.content.size(), tab.content.constData());
-        SendScintilla(SCI_SETEMPTYSELECTION, 0);
-        SendScintilla(SCI_SETMODEVENTMASK, mask);
-    }
-    SendScintilla(SCI_SETUNDOCOLLECTION, 1);
-    SendScintilla(SCI_EMPTYUNDOBUFFER);
-    // QScintilla's accessibility bridge needs character offsets, not bytes.
-    // Keep a per-line index so a keystroke near EOF needn't scan the file.
-    if (tab.content.size() > 1024 * 1024)
-        SendScintilla(SCI_ALLOCATELINECHARACTERINDEX, SC_LINECHARACTERINDEX_UTF32);
-    setModified(false);
-    if (!tab.needsSnapshot()) tab.content.clear();
+    loadContent();
     setLanguage(tab.language.isEmpty() ? languageFor(tab.path) : tab.language);
     connect(this, &Editor::linesChanged, this, &Editor::updateGutter);
     connect(this, &Editor::textChanged, this, [this] {
@@ -137,6 +117,50 @@ Editor::Editor(TabState state, const Session &settings, QWidget *parent)
         dirty = true;
         tab.modified = true;
     });
+}
+
+void Editor::loadContent() {
+    const auto lf = tab.content.indexOf('\n');
+    setEolMode(lf > 0 && tab.content[lf - 1] == '\r' ? EolWindows : EolUnix);
+    SendScintilla(SCI_SETUNDOCOLLECTION, 0);
+    // Do not broadcast the entire document as an edit on open or reload.
+    const int mask = SendScintilla(SCI_GETMODEVENTMASK);
+    SendScintilla(SCI_SETMODEVENTMASK, 0);
+    if (length()) SendScintilla(SCI_CLEARALL);
+    if (!tab.content.isEmpty()) {
+        SendScintilla(SCI_ALLOCATE, int(tab.content.size()) + 8192);
+        SendScintilla(SCI_ADDTEXT, tab.content.size(), tab.content.constData());
+        SendScintilla(SCI_SETEMPTYSELECTION, 0);
+    }
+    SendScintilla(SCI_SETMODEVENTMASK, mask);
+    SendScintilla(SCI_SETUNDOCOLLECTION, 1);
+    SendScintilla(SCI_EMPTYUNDOBUFFER);
+    // QScintilla's accessibility bridge needs character offsets, not bytes.
+    // Keep a per-line index so a keystroke near EOF needn't scan the file.
+    if (tab.content.size() > 1024 * 1024 && !(SendScintilla(SCI_GETLINECHARACTERINDEX) & SC_LINECHARACTERINDEX_UTF32))
+        SendScintilla(SCI_ALLOCATELINECHARACTERINDEX, SC_LINECHARACTERINDEX_UTF32);
+    setModified(false);
+    if (!tab.needsSnapshot()) tab.content.clear();
+}
+
+void Editor::reload(FileData file) {
+    int line, column;
+    getCursorPosition(&line, &column);
+    const int first = firstVisibleLine();
+    tab.content = std::move(file.content);
+    tab.bom = file.bom;
+    tab.observed = file.version;
+    tab.diskHash = file.version.hash;
+    tab.modified = dirty = keptLocal = false;
+    emptyMatch = -1;
+    loadContent();
+    updateGutter();
+    line = qMin(line, lines() - 1);
+    const auto start = SendScintilla(SCI_POSITIONFROMLINE, line);
+    const auto end = SendScintilla(SCI_GETLINEENDPOSITION, line);
+    setCursorPosition(line, qMin(column, int(SendScintilla(SCI_COUNTCHARACTERS, start, end))));
+    setFirstVisibleLine(first);
+    SendScintilla(SCI_SCROLLCARET);
 }
 
 QByteArray Editor::data() const {
@@ -156,11 +180,20 @@ TabState Editor::snapshot() {
     tab.anchor = SendScintilla(SCI_GETANCHOR);
     tab.firstLine = SendScintilla(SCI_GETFIRSTVISIBLELINE);
     tab.xOffset = SendScintilla(SCI_GETXOFFSET);
-    return tab;
+    auto state = tab;
+    // An unanswered disk warning must survive a restart, even for a formerly
+    // clean tab. The in-memory version is no longer recoverable from disk.
+    if (state.diskChanged()) state.modified = true;
+    return state;
 }
 
 void Editor::restorePosition() {
-    SendScintilla(SCI_SETSEL, qMin(tab.anchor, length()), qMin(tab.cursor, length()));
+    auto boundary = [this](int pos) {
+        pos = qMin(pos, length());
+        while (pos > 0 && (SendScintilla(SCI_GETCHARAT, pos) & 0xc0) == 0x80) --pos;
+        return pos;
+    };
+    SendScintilla(SCI_SETSEL, boundary(tab.anchor), boundary(tab.cursor));
     SendScintilla(SCI_SETFIRSTVISIBLELINE, tab.firstLine);
     SendScintilla(SCI_SETXOFFSET, tab.xOffset);
 }

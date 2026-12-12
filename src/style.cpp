@@ -100,6 +100,11 @@ void Style::apply(QApplication &app) {
         #sidebar QListView::item {height:33px; border-radius:5px; padding:0 8px 0 19px}
         #sidebar QListView::item:selected {background:#282e39;color:#e2e8f1}
         #sidebar QListView::item:hover:!selected {background:#20252d}
+        #diskBar {background:#302720; border-bottom:1px solid #574534}
+        #diskNotice {color:#ffd09d}
+        #keepLocal {color:#e4c7af}
+        #reloadDisk {background:#ffb270;color:#211a17;font-weight:600}
+        #reloadDisk:hover {background:#ffc796}
         #lineRange {color:#99a6ba}
         #jump {background:#ffb270;color:#211a17;font-weight:600}
         #jump:hover {background:#ffc796}

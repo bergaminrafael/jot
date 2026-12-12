@@ -43,7 +43,8 @@ bool loadDisk(TabState &state, QString &error) {
     FileData file;
     if (!readFile(state.path, file, error)) return false;
     state.content = std::move(file.content);
-    state.diskHash = file.hash;
+    state.observed = file.version;
+    state.diskHash = file.version.hash;
     state.bom = file.bom;
     if (state.language.isEmpty() && state.content.size() > 8 * 1024 * 1024)
         state.language = "Texto simples";
@@ -57,6 +58,8 @@ Window::Window(const QString &directory) : store(directory) {
     resize(1080, 700);
     setAcceptDrops(true);
     buildUi();
+    diskTimer.setInterval(1000);
+    connect(&diskTimer, &QTimer::timeout, this, &Window::scanFiles);
     autosave.setSingleShot(true);
     autosave.setInterval(900);
     connect(&autosave, &QTimer::timeout, this, &Window::backgroundSave);
@@ -170,6 +173,33 @@ void Window::buildUi() {
         button->setFixedSize(width, 30);
         return button;
     };
+    diskBar = new QWidget;
+    diskBar->setObjectName("diskBar");
+    auto *noticeRow = row(diskBar, 12, 6);
+    noticeRow->setContentsMargins(12, 5, 8, 5);
+    diskNotice = new QLabel;
+    diskNotice->setObjectName("diskNotice");
+    diskNotice->setWordWrap(true);
+    noticeRow->addWidget(diskNotice, 1);
+    auto *keep = textButton("Manter na aba", "Guardar a versão local na sessão", 112);
+    keep->setObjectName("keepLocal");
+    reloadButton = textButton("Recarregar", "Ler a versão em disco", 100);
+    reloadButton->setObjectName("reloadDisk");
+    noticeRow->addWidget(keep);
+    noticeRow->addWidget(reloadButton);
+    column->addWidget(diskBar);
+    diskBar->hide();
+    connect(keep, &QToolButton::clicked, this, [this] {
+        auto *e = current();
+        e->keptLocal = true;
+        e->tab.modified = true;
+        refreshTab(stack->currentIndex());
+        updateDiskBar();
+        checkpoint();
+        e->setFocus();
+    });
+    connect(reloadButton, &QToolButton::clicked, this, &Window::reloadCurrent);
+
     matchCase = textButton("Aa", "Diferenciar maiúsculas e minúsculas", 32);
     regex = textButton(".*", "Expressão regular", 32);
     for (auto *option : {matchCase, regex}) {
@@ -472,6 +502,8 @@ bool Window::start(const QStringList &paths) {
     if (tabs->count()) activate(qMin(active, tabs->count() - 1));
     open(paths);
     if (!current()) newDraft();
+    diskTimer.start();
+    scanFiles();
     if (!skipped.isEmpty()) QMessageBox::warning(this, "Não foi possível reabrir", skipped.join('\n'));
     return true;
 }
@@ -543,6 +575,7 @@ void Window::activate(int i) {
     if (!current()->tab.sidebar) toggleSide->setChecked(false);
     side->follow(current()->tab.path);
     toggleSide->setChecked(current()->tab.sidebar);
+    updateDiskBar();
     current()->setFocus();
     updateStatus();
     schedule();
@@ -554,6 +587,8 @@ void Window::refreshTab(int i) {
     const auto icon = Style::fileIcon(t.language);
     tabs->setTabText(i, QString(t.title).replace("&", "&&"));
     tabs->setTabIcon(i, icon);
+    const bool alert = t.diskChanged() && !at(i)->keptLocal;
+    tabs->setTabTextColor(i, alert ? QColor("#ffb270") : QColor());
     tabs->setTabToolTip(i, t.path.isEmpty() ? t.title : t.path);
     if (auto *b = qobject_cast<QToolButton *>(tabs->tabButton(i, QTabBar::RightSide))) {
         b->setProperty("modified", t.modified);
@@ -571,6 +606,7 @@ void Window::updateStatus() {
     status->setToolTip(!failure.isEmpty() ? failure : e->tab.path);
     if (!failure.isEmpty()) status->setText("Falha ao guardar sessão");
     else if (e->dirty || writer.isRunning()) status->setText("Guardando sessão…");
+    else if (e->tab.diskChanged()) status->setText(e->keptLocal ? "Versão local na sessão" : "Arquivo divergente");
     else if (draft) status->setText(e->length() ? "Rascunho guardado" : "Novo rascunho");
     else status->setText(e->tab.modified ? "Na sessão · arquivo alterado" : "Salvo em disco");
     const int caret = e->SendScintilla(Editor::SCI_GETCURRENTPOS);
@@ -583,6 +619,104 @@ void Window::updateStatus() {
                       e->eolMode() == Editor::EolWindows ? "CRLF" : "LF"));
     language->setText(e->tab.language);
     indent->setText(QString("%1 espaços").arg(e->indentationWidth()));
+}
+
+void Window::scanFiles() {
+    if (checkingDisk) return;
+    struct Check {
+        QString path, id;
+        QByteArray base;
+        DiskVersion previous, result;
+    };
+    QVector<Check> files;
+    for (int i = 0; i < stack->count(); ++i) {
+        const auto &t = at(i)->tab;
+        if (!t.path.isEmpty()) files.append({t.path, t.id, t.diskHash, t.observed, {}});
+    }
+    if (files.isEmpty()) return;
+    checkingDisk = true;
+    auto *job = new QFutureWatcher<QVector<Check>>(this);
+    connect(job, &QFutureWatcher<QVector<Check>>::finished, this, [this, job] {
+        checkingDisk = false;
+        job->deleteLater();
+        for (const auto &check : job->result()) {
+            if (check.previous.sameStamp(check.result)) continue;
+            for (int i = 0; i < stack->count(); ++i) {
+                const auto &t = at(i)->tab;
+                // Ignore a stale result after closing, saving as, or reloading.
+                if (t.id == check.id && t.path == check.path && t.diskHash == check.base &&
+                    t.observed.sameStamp(check.previous)) {
+                    observe(at(i), check.result);
+                    break;
+                }
+            }
+        }
+    });
+    job->setFuture(QtConcurrent::run([files = std::move(files)]() mutable {
+        for (auto &file : files) file.result = checkDisk(file.path, file.previous);
+        return std::move(files);
+    }));
+}
+
+void Window::observe(Editor *e, const DiskVersion &version) {
+    auto &t = e->tab;
+    const bool changed = t.diskChanged();
+    const auto before = t.observed;
+    t.observed = version;
+    if (before.state == version.state && before.hash == version.hash) return;
+    e->keptLocal = false;
+    if (!changed && !t.diskChanged()) return;
+    if (!t.modified && changed != t.diskChanged()) {
+        // Preserve the only remaining copy of a clean file until the user
+        // decides what to do. Never replace the hash used for safe saving.
+        e->dirty = t.diskChanged();
+        if (!e->dirty) t.content.clear();
+    }
+    refreshTab(stack->indexOf(e));
+    if (e == current()) {
+        updateDiskBar();
+        updateStatus();
+    }
+    schedule();
+}
+
+void Window::updateDiskBar() {
+    auto *e = current();
+    const auto &t = e->tab;
+    diskBar->setVisible(t.diskChanged() && !e->keptLocal);
+    if (!t.diskChanged() || e->keptLocal) return;
+    const bool available = t.observed.state == DiskVersion::Present;
+    diskNotice->setText(available ? "O arquivo mudou no disco." :
+                        t.observed.state == DiskVersion::Missing ? "O arquivo foi removido ou movido."
+                                                                 : "O arquivo está indisponível.");
+    reloadButton->setText(available ? "Recarregar" : "Salvar como…");
+    reloadButton->setToolTip(available ? "Ler a versão em disco" : "Gravar uma cópia em outro local");
+    reloadButton->setAccessibleName(reloadButton->text());
+}
+
+void Window::reloadCurrent() {
+    auto *e = current();
+    if (e->tab.observed.state != DiskVersion::Present) {
+        save(true);
+        return;
+    }
+    if (e->tab.modified && QMessageBox::question(this, "Recarregar arquivo",
+            "Descartar as alterações locais e carregar a versão em disco?",
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+    if (current() != e) return;
+    FileData file;
+    QString error;
+    if (!readFile(e->tab.path, file, error)) {
+        QMessageBox::warning(this, "Falha ao recarregar", error);
+        return;
+    }
+    e->reload(std::move(file));
+    refreshTab(stack->currentIndex());
+    feedback->hide();
+    goBar->hide();
+    updateDiskBar();
+    checkpoint();
+    e->setFocus();
 }
 
 void Window::schedule() {
@@ -623,6 +757,11 @@ bool Window::checkpoint() {
 }
 
 void Window::closeEvent(QCloseEvent *event) {
+    // Catch a change in the interval between the last scan and closing.
+    for (int i = 0; i < stack->count(); ++i) {
+        auto *e = at(i);
+        if (!e->tab.needsSnapshot()) observe(e, checkDisk(e->tab.path, e->tab.observed));
+    }
     if (!checkpoint()) {
         event->ignore();
         QMessageBox::critical(this, "A sessão não foi guardada", failure + "\nSalve seu trabalho antes de sair.");
@@ -634,11 +773,14 @@ void Window::closeEvent(QCloseEvent *event) {
 void Window::closeTab(int i) {
     if (i < 0) return;
     auto *e = at(i);
-    if ((e->tab.path.isEmpty() && e->length()) || (!e->tab.path.isEmpty() && e->tab.modified)) {
+    if (!e->tab.needsSnapshot()) observe(e, checkDisk(e->tab.path, e->tab.observed));
+    if ((e->tab.path.isEmpty() && e->length()) || e->tab.diskChanged() ||
+        (!e->tab.path.isEmpty() && e->tab.modified)) {
         activate(i);
         const auto answer = QMessageBox::question(this, "Fechar aba",
             "Salvar “" + e->tab.title + "” em disco?\nDescartar remove as alterações da sessão.",
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (current() != e) return;
         if (answer != QMessageBox::Discard && (answer != QMessageBox::Save || !save(false))) return;
     }
     const bool closingActive = current() == e;
@@ -681,7 +823,7 @@ bool Window::save(bool saveAs) {
     if (saveAs || path.isEmpty()) {
         path = QFileDialog::getSaveFileName(this, "Salvar como", path, {}, nullptr,
                                             QFileDialog::DontConfirmOverwrite);
-        if (path.isEmpty()) return false;
+        if (path.isEmpty() || current() != e) return false;
     }
     for (int i = 0; i < stack->count(); ++i) {
         if (at(i) != e && QFileInfo(at(i)->tab.path) == QFileInfo(path)) {
@@ -693,11 +835,21 @@ bool Window::save(bool saveAs) {
     const auto expected = t.path == path ? t.diskHash : QByteArray();
     QByteArray hash;
     QString error;
-    auto result = writeFile(path, content, t.bom, expected, false, hash, error);
+    auto result = writeFile(path, content, t.bom, expected, hash, error);
     if (result == WriteResult::Conflict) {
+        const auto conflict = checkDisk(path, {});
+        if (conflict.state == DiskVersion::Unavailable) {
+            QMessageBox::warning(this, "Salvar", "Não foi possível conferir o destino. Use Salvar como.");
+            return false;
+        }
         if (QMessageBox::warning(this, "Confirmar gravação", path + "\n" + error + "\nGravar mesmo assim?",
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return false;
-        result = writeFile(path, content, t.bom, expected, true, hash, error);
+        if (current() != e || e->data() != content) {
+            QMessageBox::warning(this, "Salvar", "A aba mudou durante a confirmação. Tente novamente.");
+            return false;
+        }
+        result = writeFile(path, content, t.bom, conflict.hash, hash, error);
+        if (result == WriteResult::Conflict) error = "O destino mudou novamente. Confira o arquivo antes de salvar.";
     }
     if (result != WriteResult::Saved) {
         QMessageBox::warning(this, "Falha ao salvar", error);
@@ -707,6 +859,9 @@ bool Window::save(bool saveAs) {
     t.path = path;
     t.title = QFileInfo(path).fileName();
     t.diskHash = hash;
+    t.observed = {};
+    e->keptLocal = false;
+    updateDiskBar();
     t.content.clear();
     t.modified = e->dirty = false;
     e->setModified(false);

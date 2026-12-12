@@ -22,6 +22,8 @@ public:
     QByteArray data() const;
     TabState snapshot();
     void restorePosition();
+    void reload(FileData file);
+    bool keptLocal = false;
     void setLanguage(QString language);
     void setSize(int pixels);
     void setWrap(bool wrap);
@@ -41,6 +43,7 @@ protected:
 private:
     QByteArray range(int start, int end) const;
     void replaceRange(int start, int end, const QByteArray &result, bool select);
+    void loadContent();
     void updateGutter();
     void splitColumn();
     bool surround(const QString &text);

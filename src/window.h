@@ -33,7 +33,15 @@ protected:
 private:
     SessionStore store;
     Session settings;
-    QTimer autosave;
+    QTimer autosave, diskTimer;
+    bool checkingDisk = false;
+    QWidget *diskBar;
+    QLabel *diskNotice;
+    QToolButton *reloadButton;
+    void scanFiles();
+    void observe(Editor *editor, const DiskVersion &version);
+    void updateDiskBar();
+    void reloadCurrent();
     QFutureWatcher<QString> writer;
     Session collect();
     void backgroundSave();
