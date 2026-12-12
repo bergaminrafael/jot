@@ -29,4 +29,5 @@ and follow the build instructions in the README.
   Qt Test is used only for testing.
 - [OpenSSL 3](https://openssl-library.org/source/license/), Apache-2.0.
 - PCRE2 (8-bit library) for UTF-8 search and replacement.
+- GNU diffutils for comparing tabs. Jot runs the system diff executable.
 - The interface uses the user's installed fonts. No font files are distributed.

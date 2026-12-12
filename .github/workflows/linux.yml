@@ -23,7 +23,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build \
             ca-certificates curl patch python3 qt6-base-dev qt6-qpa-plugins qt6-wayland \
-            libqt6svg6 libssl-dev libpcre2-dev fonts-dejavu-core desktop-file-utils shellcheck
+            libqt6svg6 libssl-dev libpcre2-dev fonts-dejavu-core desktop-file-utils diffutils shellcheck
       - name: Check shell scripts
         run: shellcheck install.sh tools/{fast-qsci,package,ubuntu-deps} tests/install_test.sh
       - name: Build indexed QScintilla

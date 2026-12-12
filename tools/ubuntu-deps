@@ -13,7 +13,7 @@ apt-get download qt6-base-dev qt6-base-dev-tools qmake6-bin qmake6 \
 for package in *.deb; do dpkg-deb -x "$package" "$root"; done
 cd "$root/usr/lib/$arch"
 # Qt's CMake targets expect runtimes and headers under the same prefix.
-for path in /usr/lib/"$arch"/lib{Qt6*,GL,OpenGL,GLX,vulkan,crypto,ssl}.so.*; do
+for path in /usr/lib/"$arch"/lib{Qt6*,GL,OpenGL,GLX,vulkan,crypto,ssl,pcre2-8}.so.*; do
     if [[ -f "$path" && ! -e "${path##*/}" ]]; then ln -s "$path" .; fi
 done
 if [[ ! -e qt6/plugins ]]; then ln -s "/usr/lib/$arch/qt6/plugins" qt6/plugins; fi

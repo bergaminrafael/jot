@@ -95,6 +95,12 @@ void Folder::browse(const QString &path) {
     const auto name = dir.isRoot() ? path : dir.dirName();
     title->setText(title->fontMetrics().elidedText(name, Qt::ElideMiddle, 125).replace("&", "&&"));
     title->setToolTip(path + "\nEscolher pasta…");
+    if (!dir.exists()) {
+        view->setModel(nullptr);
+        view->setEnabled(false);
+        title->setToolTip(path + "\nPasta indisponível. Escolher outra pasta…");
+        return;
+    }
     const auto root = model->setRootPath(path);
     if (!view->model()) view->setModel(model);
     view->setRootIndex(root);

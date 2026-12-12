@@ -114,6 +114,10 @@ void fill(Editor *pane, const Side &side, const QVector<int> &changes, const QCo
     pane->setReadOnly(true);
     pane->setCaretLineVisible(false);
     pane->setMarginType(0, Editor::TextMarginRightJustified);
+    pane->setMargins(2);
+    pane->setMarginType(1, Editor::SymbolMarginDefaultBackgroundColor);
+    pane->setMarginWidth(1, 8);
+    pane->setMarginMarkerMask(1, 1 << 3);
     pane->markerDefine(Editor::LeftRectangle, 3);
     pane->setMarkerBackgroundColor(QColor("#ffc370"), 3);
     pane->markerDefine(Editor::Background, 1);

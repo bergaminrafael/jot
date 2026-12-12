@@ -8,7 +8,7 @@ Start from a checkout or extract the release's `jot-source.tar.gz`. Run commands
 sudo apt-get update
 sudo apt-get install --no-install-recommends build-essential cmake ninja-build \
   ca-certificates curl patch python3 qt6-base-dev qt6-qpa-plugins qt6-wayland \
-  libqt6svg6 libssl-dev libpcre2-dev fonts-dejavu-core desktop-file-utils git shellcheck
+  libqt6svg6 libssl-dev libpcre2-dev fonts-dejavu-core desktop-file-utils diffutils git shellcheck
 ./tools/fast-qsci
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 4
