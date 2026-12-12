@@ -34,10 +34,10 @@ O pacote inclui o QScintilla modificado. Usa Qt 6.4 ou posterior, plugins de pla
 
 ```bash
 # Ubuntu 24.04
-sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 qt6-qpa-plugins qt6-wayland
+sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland
 
 # Ubuntu 26.04
-sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 qt6-qpa-plugins qt6-wayland
+sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland
 ```
 
 ## Usar

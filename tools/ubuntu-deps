@@ -9,7 +9,7 @@ cd "$root/packages"
 apt-get download qt6-base-dev qt6-base-dev-tools qmake6-bin qmake6 \
     libqt6test6 libqt6printsupport6 libqt6concurrent6 \
     libqscintilla2-qt6-dev libqscintilla2-qt6-15 libqscintilla2-qt6-l10n \
-    libgl-dev libglx-dev libopengl-dev libvulkan-dev libssl-dev
+    libgl-dev libglx-dev libopengl-dev libvulkan-dev libssl-dev libpcre2-dev
 for package in *.deb; do dpkg-deb -x "$package" "$root"; done
 cd "$root/usr/lib/$arch"
 # Qt's CMake targets expect runtimes and headers under the same prefix.

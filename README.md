@@ -42,10 +42,10 @@ Release builds target Ubuntu 24.04 x86_64 and have also been tested on Ubuntu 26
 
 ```bash
 # Ubuntu 24.04
-sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 qt6-qpa-plugins qt6-wayland
+sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland
 
 # Ubuntu 26.04
-sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 qt6-qpa-plugins qt6-wayland
+sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland
 ```
 
 For other distributions or architectures, see [building from source](docs/BUILD.md).

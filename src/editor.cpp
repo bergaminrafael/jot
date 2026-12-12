@@ -127,6 +127,7 @@ Editor::Editor(TabState state, const Session &settings, QWidget *parent)
     setLanguage(tab.language.isEmpty() ? languageFor(tab.path) : tab.language);
     connect(this, &Editor::linesChanged, this, &Editor::updateGutter);
     connect(this, &Editor::textChanged, this, [this] {
+        emptyMatch = -1;
         dirty = true;
         tab.modified = true;
     });
@@ -209,21 +210,6 @@ void Editor::updateGutter() {
 void Editor::setWrap(bool wrap) {
     setWrapMode(wrap ? WrapWord : WrapNone);
     setHorizontalScrollBarPolicy(wrap ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
-}
-
-bool Editor::search(const QString &query, bool previous) {
-    if (query.isEmpty()) return false;
-    const auto needle = query.toUtf8();
-    const int start = SendScintilla(previous ? SCI_GETSELECTIONSTART : SCI_GETSELECTIONEND);
-    SendScintilla(SCI_SETSEARCHFLAGS, 0);
-    for (int from : {start, previous ? length() : 0}) {
-        SendScintilla(SCI_SETTARGETRANGE, from, previous ? 0 : length());
-        if (SendScintilla(SCI_SEARCHINTARGET, needle.size(), needle.constData()) < 0) continue;
-        SendScintilla(SCI_SETSEL, SendScintilla(SCI_GETTARGETSTART), SendScintilla(SCI_GETTARGETEND));
-        SendScintilla(SCI_SCROLLCARET);
-        return true;
-    }
-    return false;
 }
 
 QByteArray Editor::range(int start, int end) const {

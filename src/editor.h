@@ -5,6 +5,12 @@
 #include <Qsci/qsciscintilla.h>
 #include <optional>
 
+enum class SearchAction { Next, Previous, Replace, ReplaceAll };
+struct Search {
+    QString query;
+    bool regex = false, matchCase = false;
+};
+
 class Editor final : public QsciScintilla {
 public:
     explicit Editor(TabState state, const Session &settings, QWidget *parent = nullptr);
@@ -21,7 +27,7 @@ public:
     void selectNext();
     bool format(QString language, bool compact, QString &error);
     bool transformLines(LineOp op, QString &error);
-    bool search(const QString &query, bool previous = false);
+    int search(const Search &options, SearchAction action, QString &error, const QString &replacement = {});
     bool dirty = false;
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -39,4 +45,6 @@ private:
     std::optional<QPoint> pendingClick;
     int sizePx;
     int digits = 0;
+    int emptyMatch = -1;
+    QString emptyPattern;
 };

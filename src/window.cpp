@@ -134,19 +134,59 @@ void Window::buildUi() {
     column->setSpacing(0);
     findBar = new QWidget;
     findBar->setObjectName("findBar");
-    findBar->setFixedHeight(44);
-    auto *findRow = row(findBar, 12, 4);
-    findRow->addStretch();
+    auto *fields = new QVBoxLayout(findBar);
+    fields->setContentsMargins(8, 6, 8, 6);
+    fields->setSpacing(4);
+    auto *findRow = new QHBoxLayout;
+    findRow->setSpacing(3);
+    fields->addLayout(findRow);
+    auto *replaceBar = new QWidget;
+    fields->addWidget(replaceBar);
+    replaceBar->hide();
+    auto *replaceRow = row(replaceBar, 0, 4);
+    expand = Style::button("down", "Substituir  ·  Ctrl+H");
+    expand->setCheckable(true);
+    findRow->addWidget(expand);
     query = new QLineEdit;
-    query->setFixedWidth(280);
+    query->setObjectName("query");
     query->setPlaceholderText("Buscar no texto");
-    findRow->addWidget(query);
+    findRow->addWidget(query, 1);
+    auto textButton = [](QString title, QString hint, int width) {
+        auto *button = new QToolButton;
+        button->setText(title);
+        button->setAccessibleName(hint);
+        button->setToolTip(hint);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFixedSize(width, 30);
+        return button;
+    };
+    matchCase = textButton("Aa", "Diferenciar maiúsculas e minúsculas", 32);
+    regex = textButton(".*", "Expressão regular", 32);
+    for (auto *option : {matchCase, regex}) {
+        option->setCheckable(true);
+        findRow->addWidget(option);
+    }
     auto *prev = Style::button("up", "Anterior  ·  Shift+Enter");
     auto *next = Style::button("down", "Próxima  ·  Enter");
     auto *hideFind = Style::button("close", "Fechar busca  ·  Esc");
     findRow->addWidget(prev);
     findRow->addWidget(next);
     findRow->addWidget(hideFind);
+    replaceRow->addSpacing(29);
+    replacement = new QLineEdit;
+    replacement->setObjectName("replacement");
+    replacement->setPlaceholderText("Substituir por");
+    replaceRow->addWidget(replacement, 1);
+    QWidget::setTabOrder(query, replacement);
+    auto *one = textButton("Substituir", "Substituir seleção e avançar  ·  Enter", 80);
+    auto *all = textButton("Todas", "Substituir todas as ocorrências na aba", 68);
+    replaceRow->addWidget(one);
+    replaceRow->addWidget(all);
+    feedback = new QLabel;
+    feedback->setTextFormat(Qt::PlainText);
+    feedback->setWordWrap(true);
+    feedback->hide();
+    fields->addWidget(feedback);
     column->addWidget(findBar);
     findBar->hide();
     stack = new QStackedWidget;
@@ -190,10 +230,20 @@ void Window::buildUi() {
 
     connect(plus, &QToolButton::clicked, this, &Window::newDraft);
     connect(find, &QToolButton::clicked, this, [this] { toggleSearch(!findBar->isVisible()); });
-    connect(query, &QLineEdit::returnPressed, this, [this] { search(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)); });
-    connect(query, &QLineEdit::textChanged, this, [this] { query->setStyleSheet({}); });
-    connect(prev, &QToolButton::clicked, this, [this] { search(true); });
-    connect(next, &QToolButton::clicked, this, [this] { search(false); });
+    connect(expand, &QToolButton::toggled, replaceBar, &QWidget::setVisible);
+    connect(query, &QLineEdit::returnPressed, this, [this] {
+        search(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier) ? SearchAction::Previous : SearchAction::Next);
+    });
+    connect(replacement, &QLineEdit::returnPressed, this, [this] { search(SearchAction::Replace); });
+    for (auto *field : {query, replacement}) connect(field, &QLineEdit::textChanged, feedback, &QWidget::hide);
+    for (auto *option : {matchCase, regex}) connect(option, &QToolButton::toggled, feedback, &QWidget::hide);
+    connect(regex, &QToolButton::toggled, this, [this](bool enabled) {
+        replacement->setPlaceholderText(enabled ? "Substituir por  ·  $1, $2, …" : "Substituir por");
+    });
+    connect(prev, &QToolButton::clicked, this, [this] { search(SearchAction::Previous); });
+    connect(next, &QToolButton::clicked, this, [this] { search(SearchAction::Next); });
+    connect(one, &QToolButton::clicked, this, [this] { search(SearchAction::Replace); });
+    connect(all, &QToolButton::clicked, this, [this] { search(SearchAction::ReplaceAll); });
     connect(hideFind, &QToolButton::clicked, this, [this] { toggleSearch(false); });
     connect(minimize, &QToolButton::clicked, this, &Window::showMinimized);
     connect(restore, &QToolButton::clicked, this, &Window::maximize);
@@ -243,6 +293,7 @@ void Window::commands(QMenu *menu) {
     command("Fechar aba", "Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
     menu->addSeparator();
     command("Buscar…", "Ctrl+F", [this] { toggleSearch(true); });
+    command("Substituir…", "Ctrl+H", [this] { toggleSearch(true, true); });
     command("Selecionar próxima ocorrência", "Ctrl+D", [this] { current()->selectNext(); });
     command("Ir para linha…", "Ctrl+G", [this] {
         auto *editor = current();
@@ -300,8 +351,8 @@ void Window::commands(QMenu *menu) {
     new QShortcut(QKeySequence("Ctrl+Shift+Tab"), this, [this] {
         activate((tabs->currentIndex() + tabs->count() - 1) % tabs->count());
     });
-    new QShortcut(QKeySequence("F3"), this, [this] { search(false); });
-    new QShortcut(QKeySequence("Shift+F3"), this, [this] { search(true); });
+    new QShortcut(QKeySequence("F3"), this, [this] { search(SearchAction::Next); });
+    new QShortcut(QKeySequence("Shift+F3"), this, [this] { search(SearchAction::Previous); });
 }
 
 Editor *Window::at(int index) const { return static_cast<Editor *>(stack->widget(index)); }
@@ -372,6 +423,7 @@ void Window::addTab(TabState state) {
     tabs->setTabButton(index, QTabBar::RightSide, button);
     connect(button, &QToolButton::clicked, this, [this, e] { closeTab(stack->indexOf(e)); });
     connect(e, &Editor::textChanged, this, [this, e] {
+        if (e == current()) feedback->hide();
         if (auto *b = tabs->tabButton(stack->indexOf(e), QTabBar::RightSide))
             if (!b->property("modified").toBool()) refreshTab(stack->indexOf(e));
         schedule();
@@ -393,6 +445,7 @@ void Window::activate(int i) {
     QSignalBlocker block(tabs);
     tabs->setCurrentIndex(i);
     stack->setCurrentIndex(i);
+    feedback->hide();
     side->follow(current()->tab.path);
     current()->setFocus();
     updateStatus();
@@ -563,7 +616,9 @@ void Window::zoom(int change) {
     schedule();
 }
 
-void Window::toggleSearch(bool visible) {
+void Window::toggleSearch(bool visible, bool replace) {
+    feedback->hide();
+    if (visible) expand->setChecked(replace);
     findBar->setVisible(visible);
     if (visible) {
         auto *e = current();
@@ -580,10 +635,18 @@ void Window::toggleSearch(bool visible) {
     } else current()->setFocus();
 }
 
-void Window::search(bool previous) {
-    if (query->text().isEmpty()) return toggleSearch(true);
-    const bool match = current()->search(query->text(), previous);
-    query->setStyleSheet(match ? "" : "border:1px solid #ed7f82");
+void Window::search(SearchAction action) {
+    if (query->text().isEmpty()) return toggleSearch(true, expand->isChecked());
+    QString message;
+    const auto options = Search{query->text(), regex->isChecked(), matchCase->isChecked()};
+    const auto count = current()->search(options, action, message, replacement->text());
+    if (!count) message = "Nenhuma ocorrência";
+    if (count > 0 && action == SearchAction::ReplaceAll)
+        message = count == 1 ? "1 substituição" : QString("%1 substituições").arg(count);
+    feedback->setStyleSheet(count < 0 ? "color:#ff9292" : "color:#b2c1d7");
+    feedback->setText(message);
+    feedback->setVisible(!message.isEmpty());
+    if (!message.isEmpty()) findBar->show();
 }
 
 void Window::maximize() {

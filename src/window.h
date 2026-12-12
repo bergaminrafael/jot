@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class Editor;
+enum class SearchAction;
 class QLabel;
 class QTabBar;
 class QLineEdit;
@@ -42,7 +43,9 @@ private:
     QToolButton *toggleSide, *wrap, *language;
     QLabel *indicator, *status, *position, *encoding;
     QWidget *header, *findBar;
-    QLineEdit *query;
+    QLineEdit *query, *replacement;
+    QToolButton *matchCase, *regex, *expand;
+    QLabel *feedback;
 
     Editor *at(int index) const;
     void buildUi();
@@ -57,8 +60,8 @@ private:
     void refreshTab(int index);
     void updateStatus();
     void schedule();
-    void toggleSearch(bool visible);
-    void search(bool previous);
+    void toggleSearch(bool visible, bool replace = false);
+    void search(SearchAction action);
     void zoom(int change);
     void maximize();
 };

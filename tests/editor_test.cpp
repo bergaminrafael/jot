@@ -8,6 +8,7 @@
 #include <QFileSystemModel>
 #include <QLabel>
 #include <QTabBar>
+#include <QToolButton>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -21,12 +22,12 @@ private slots:
         tab.content = "çã\r\nçã\r\nabc\r\n";
         Editor editor(tab, {});
         QCOMPARE(editor.data(), tab.content);
-        QVERIFY(editor.search("çã"));
+        QString error;
+        QCOMPARE(editor.search({"çã"}, SearchAction::Next, error), 1);
         QCOMPARE(editor.selectedText(), QString("çã"));
         editor.selectNext();
         QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 2);
         editor.SendScintilla(Editor::SCI_SETEMPTYSELECTION, 0);
-        QString error;
         QVERIFY(editor.transformLines(LineOp::Unique, error));
         QCOMPARE(editor.data(), QByteArray("çã\r\nabc\r\n"));
         QVERIFY(editor.transformLines(LineOp::Sort, error));
@@ -39,6 +40,73 @@ private slots:
         editor.setLanguage("SQL");
         editor.setLanguage("Texto simples");
         QCOMPARE(editor.data(), tab.content);
+    }
+
+    void searchReplace() {
+        Editor e({}, {});
+        QString error;
+        e.setText("á 🍊 Nº42\r\nnº01 Nº15");
+        e.setCursorPosition(0, 0);
+        const Search regex{R"(nº(\d+))", true};
+        QCOMPARE(e.search(regex, SearchAction::Next, error), 1);
+        QCOMPARE(e.selectedText(), QString("Nº42"));
+        QCOMPARE(e.search(regex, SearchAction::Previous, error), 1);
+        QCOMPARE(e.selectedText(), QString("Nº15"));
+        QCOMPARE(e.search(regex, SearchAction::Previous, error), 1);
+        QCOMPARE(e.selectedText(), QString("nº01"));
+        QCOMPARE(e.search(regex, SearchAction::Replace, error, "[$1]"), 1);
+        QCOMPARE(e.text(), QString("á 🍊 Nº42\r\n[01] Nº15"));
+        QCOMPARE(e.selectedText(), QString("Nº15"));
+        e.undo();
+        QCOMPARE(e.search(regex, SearchAction::ReplaceAll, error, "$1!"), 3);
+        QCOMPARE(e.text(), QString("á 🍊 42!\r\n01! 15!"));
+        e.undo();
+        QCOMPARE(e.search({"Nº", false, true}, SearchAction::ReplaceAll, error, "$1"), 2);
+        QCOMPARE(e.text(), QString("á 🍊 $142\r\nnº01 $115"));
+        e.undo();
+        QCOMPARE(e.search({"[", true}, SearchAction::ReplaceAll, error, "x"), -1);
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(e.search(regex, SearchAction::ReplaceAll, error, "$9"), -1);
+        QCOMPARE(e.text(), QString("á 🍊 Nº42\r\nnº01 Nº15"));
+        e.setCursorPosition(0, 0);
+        const Search anchor{"^", true};
+        QCOMPARE(e.search(anchor, SearchAction::Next, error), 1);
+        QCOMPARE(e.SendScintilla(Editor::SCI_GETCURRENTPOS), 0);
+        QCOMPARE(e.search(anchor, SearchAction::Next, error), 1);
+        QCOMPARE(e.SendScintilla(Editor::SCI_GETCURRENTPOS), QByteArray("á 🍊 Nº42\r\n").size());
+        QCOMPARE(e.search(anchor, SearchAction::ReplaceAll, error, "> "), 2);
+        QCOMPARE(e.text(), QString("> á 🍊 Nº42\r\n> nº01 Nº15"));
+        e.setText("água");
+        e.setCursorPosition(0, 0);
+        QCOMPARE(e.search({"água"}, SearchAction::Next, error), 1);
+        QCOMPARE(e.search({"água"}, SearchAction::Replace, error, QString(5000, 'a')), 1);
+        QCOMPARE(e.length(), 5000);
+        e.undo();
+        QCOMPARE(e.text(), QString("água"));
+    }
+
+    void replaceUi() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *e = window.current();
+        e->setText("a a");
+        e->setCursorPosition(0, 0);
+        QTest::keyClick(e, Qt::Key_H, Qt::ControlModifier);
+        auto *query = window.findChild<QLineEdit *>("query");
+        auto *into = window.findChild<QLineEdit *>("replacement");
+        QVERIFY(query->isVisible() && into->isVisible());
+        QTest::keyClicks(query, "a");
+        QTest::keyClick(query, Qt::Key_Return);
+        QCOMPARE(e->selectedText(), QString("a"));
+        QTest::keyClicks(into, "teste");
+        QTest::keyClick(into, Qt::Key_Return);
+        QCOMPARE(e->text(), QString("teste a"));
+        QCOMPARE(e->selectedText(), QString("a"));
+        QTest::keyClick(into, Qt::Key_Escape);
+        QVERIFY(!query->isVisible());
     }
 
     void lineCommands() {
@@ -395,6 +463,9 @@ private slots:
         capture("jot");
         QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
         capture("side");
+        QTest::keyClick(window.current(), Qt::Key_H, Qt::ControlModifier);
+        window.findChild<QLineEdit *>("query")->setText("produto");
+        capture("replace");
     }
 };
 

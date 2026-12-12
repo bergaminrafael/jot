@@ -92,7 +92,7 @@ install_jot() (
     if ! plugins_available || ! version=$(QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME='' \
         QT_QPA_PLATFORMTHEME_QT6='' "$tmp/jot/bin/jot" --version); then
         if [[ -n $deps ]]; then
-            die "Install the runtime first: sudo apt install $deps libssl3t64 qt6-qpa-plugins qt6-wayland"
+            die "Install the runtime first: sudo apt install $deps libssl3t64 libpcre2-8-0 qt6-qpa-plugins qt6-wayland"
         fi
         die "Missing runtime libraries. See https://github.com/$repo#requirements"
     fi

@@ -69,6 +69,7 @@ void Style::apply(QApplication &app) {
     palette.setColor(QPalette::Button, QColor("#282d36"));
     palette.setColor(QPalette::ButtonText, QColor("#dce2ed"));
     palette.setColor(QPalette::Text, QColor("#dce2ed"));
+    palette.setColor(QPalette::PlaceholderText, QColor("#8995a9"));
     palette.setColor(QPalette::Highlight, QColor("#394d68"));
     palette.setColor(QPalette::HighlightedText, Qt::white);
     app.setPalette(palette);
@@ -98,6 +99,7 @@ void Style::apply(QApplication &app) {
         #sidebar QListView::item:selected {background:#282e39;color:#e2e8f1}
         #sidebar QListView::item:hover:!selected {background:#20252d}
         #findBar {background:#1c2027; border-bottom:1px solid #303640}
+        #findBar QToolButton:checked {background:#3d3530;color:#ffbc7c;border:1px solid #896848}
         QLineEdit {border:1px solid #434a59; background:#14181e; padding:5px 8px; border-radius:5px}
         QLineEdit:focus {border-color:#b98b65}
         QMenu {border:1px solid #3b414c; border-radius:7px; background:#21252d; padding:5px}
