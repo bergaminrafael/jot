@@ -4,6 +4,8 @@
 #include "window.h"
 
 #include <QLineEdit>
+#include <QListView>
+#include <QFileSystemModel>
 #include <QLabel>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -192,6 +194,49 @@ private slots:
         QCOMPARE(editor.data(), QByteArray("incompleto {"));
     }
 
+    void folder() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("sub"));
+        const auto first = dir.filePath("um.txt"), second = dir.filePath("sub/dois.txt");
+        for (const auto &path : {first, second}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        Window window(dir.filePath("state"));
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+        auto *view = window.findChild<QListView *>();
+        QVERIFY(view->isVisible());
+        QVERIFY(!view->isEnabled());
+        window.open({first});
+        auto *model = qobject_cast<QFileSystemModel *>(view->model());
+        QVERIFY(model);
+        QTRY_COMPARE(model->filePath(view->currentIndex()), first);
+        const auto sub = model->index(dir.filePath("sub"));
+        QTRY_VERIFY(!view->visualRect(sub).isEmpty());
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(sub).center());
+        QTRY_COMPARE(model->rootPath(), dir.filePath("sub"));
+        QTRY_COMPARE(model->rowCount(view->rootIndex()), 1);
+        view->setCurrentIndex(model->index(second));
+        QTest::keyClick(view, Qt::Key_Return);
+        QCOMPARE(window.current()->tab.path, second);
+        auto *tabs = window.findChild<QTabBar *>();
+        tabs->setCurrentIndex(0);
+        QCOMPARE(model->rootPath(), dir.filePath("sub"));
+        QVERIFY(!view->currentIndex().isValid());
+        tabs->setCurrentIndex(1);
+        QCOMPARE(model->rootPath(), dir.path());
+        QCOMPARE(model->filePath(view->currentIndex()), first);
+        window.open({second});
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(model->rootPath(), dir.filePath("sub"));
+        view->setFocus();
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QCOMPARE(model->rootPath(), dir.path());
+    }
+
     void session() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -260,7 +305,13 @@ private slots:
 
     void render() {
         QTemporaryDir dir;
-        const auto path = dir.filePath("pedidos.json");
+        QVERIFY(QDir(dir.path()).mkdir("Loja"));
+        QVERIFY(QDir(dir.path()).mkdir("Loja/relatórios"));
+        for (const auto name : {"clientes.sql", "entregas.csv", "estoque.json", "leia-me.md", "loja.html"}) {
+            QFile sample(dir.filePath(QString("Loja/") + name));
+            QVERIFY(sample.open(QIODevice::WriteOnly));
+        }
+        const auto path = dir.filePath("Loja/pedidos.json");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(R"({

@@ -10,7 +10,7 @@ class QLabel;
 class QTabBar;
 class QLineEdit;
 class QToolButton;
-class QListWidget;
+class Folder;
 class QStackedWidget;
 class QMenu;
 
@@ -38,10 +38,10 @@ private:
     QString failure;
     QTabBar *tabs;
     QStackedWidget *stack;
-    QListWidget *list;
+    Folder *side;
     QToolButton *toggleSide, *wrap, *language;
     QLabel *indicator, *status, *position, *encoding;
-    QWidget *header, *side, *findBar;
+    QWidget *header, *findBar;
     QLineEdit *query;
 
     Editor *at(int index) const;

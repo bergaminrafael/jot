@@ -92,11 +92,11 @@ void Style::apply(QApplication &app) {
         #footer QToolButton {padding:4px 6px}
         #footer QToolButton:hover {color:#eef3ff}
         #sidebar {background:#16191f;border-right:1px solid #292e37}
-        #section {font-size:11px;font-weight:600;letter-spacing:1px;color:#8b96a9}
-        QListWidget {background:transparent; border:0;outline:0; color:#aeb8ca}
-        QListWidget::item {height:33px; border-radius:5px; padding:0 8px}
-        QListWidget::item:selected {background:#282e39;color:#e2e8f1}
-        QListWidget::item:hover:!selected {background:#20252d}
+        #directory {font-weight:600;color:#dce2ed;text-align:left;padding-left:5px}
+        #sidebar QListView {background:transparent; border:0;outline:0; color:#aeb8ca}
+        #sidebar QListView::item {height:33px; border-radius:5px; padding:0 8px}
+        #sidebar QListView::item:selected {background:#282e39;color:#e2e8f1}
+        #sidebar QListView::item:hover:!selected {background:#20252d}
         #findBar {background:#1c2027; border-bottom:1px solid #303640}
         QLineEdit {border:1px solid #434a59; background:#14181e; padding:5px 8px; border-radius:5px}
         QLineEdit:focus {border-color:#b98b65}

@@ -1,6 +1,7 @@
 #include "window.h"
 #include "editor.h"
 #include "files.h"
+#include "folder.h"
 #include "style.h"
 
 #include <QApplication>
@@ -9,7 +10,6 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
@@ -88,7 +88,7 @@ void Window::buildUi() {
     top->addSpacing(2);
     top->addWidget(brand);
     top->addSpacing(7);
-    toggleSide = Style::button("side", "Abas abertas  ·  Ctrl+B");
+    toggleSide = Style::button("side", "Pasta atual  ·  Ctrl+B");
     toggleSide->setCheckable(true);
     top->addWidget(toggleSide);
     top->addSpacing(4);
@@ -126,20 +126,8 @@ void Window::buildUi() {
 
     auto *body = new QWidget;
     auto *center = row(body);
-    side = new QWidget;
-    side->setObjectName("sidebar");
-    side->setFixedWidth(212);
-    auto *rail = new QVBoxLayout(side);
-    rail->setContentsMargins(8, 12, 8, 10);
-    auto *heading = new QLabel("  ABAS ABERTAS");
-    heading->setObjectName("section");
-    rail->addWidget(heading);
-    list = new QListWidget;
-    list->setIconSize({16,16});
-    list->setSpacing(1);
-    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    list->setTextElideMode(Qt::ElideMiddle);
-    rail->addWidget(list);
+    side = new Folder;
+    connect(side, &Folder::openFile, this, [this](const QString &path) { open({path}); });
     side->hide();
     center->addWidget(side);
     auto *column = new QVBoxLayout;
@@ -238,9 +226,6 @@ void Window::buildUi() {
     connect(tabs, &QTabBar::tabBarDoubleClicked, this, [this](int i) {
         if (i >= 0) rename();
     });
-    connect(list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
-        activate(list->row(item));
-    });
     commands(menu);
 }
 
@@ -269,7 +254,7 @@ void Window::commands(QMenu *menu) {
     command("Ordenar linhas", "", [this] { current()->transformLines(false); });
     command("Remover linhas duplicadas", "", [this] { current()->transformLines(true); });
     menu->addSeparator();
-    command("Barra lateral", "Ctrl+B", [this] { toggleSide->toggle(); });
+    command("Pasta atual", "Ctrl+B", [this] { toggleSide->toggle(); });
     command("Quebra visual de linha", "Alt+Z", [this] { wrap->toggle(); });
     command("Aumentar fonte", "Ctrl++", [this] { zoom(1); });
     command("Diminuir fonte", "Ctrl+-", [this] { zoom(-1); });
@@ -343,7 +328,6 @@ void Window::newDraft() {
 void Window::addTab(TabState state) {
     auto *e = new Editor(std::move(state), settings);
     const int index = stack->addWidget(e);
-    list->addItem(e->tab.title);
     {
         QSignalBlocker block(tabs);
         tabs->addTab(e->tab.title);
@@ -375,7 +359,7 @@ void Window::activate(int i) {
     QSignalBlocker block(tabs);
     tabs->setCurrentIndex(i);
     stack->setCurrentIndex(i);
-    list->setCurrentRow(i);
+    side->follow(current()->tab.path);
     current()->setFocus();
     updateStatus();
     schedule();
@@ -392,9 +376,6 @@ void Window::refreshTab(int i) {
         b->setProperty("modified", t.modified);
         b->setIcon(Style::icon("close", !t.path.isEmpty() && t.modified ? "#ffb270" : "#929caf"));
     }
-    list->item(i)->setText(t.title);
-    list->item(i)->setToolTip(t.path);
-    list->item(i)->setIcon(icon);
 }
 
 void Window::updateStatus() {
@@ -473,7 +454,6 @@ void Window::closeTab(int i) {
     }
     QSignalBlocker block(tabs);
     tabs->removeTab(i);
-    delete list->takeItem(i);
     stack->removeWidget(e);
     e->deleteLater();
     if (!stack->count()) newDraft();
@@ -536,6 +516,7 @@ bool Window::save(bool saveAs) {
     t.content.clear();
     t.modified = e->dirty = false;
     e->setModified(false);
+    if (changedPath) side->follow(path);
     if (changedPath && content.size() <= 8 * 1024 * 1024) e->setLanguage(Editor::languageFor(path));
     refreshTab(stack->currentIndex());
     checkpoint();

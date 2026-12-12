@@ -1,0 +1,25 @@
+#pragma once
+
+#include <QWidget>
+
+class QFileSystemModel;
+class QListView;
+class QToolButton;
+
+class Folder final : public QWidget {
+    Q_OBJECT
+public:
+    explicit Folder(QWidget *parent = nullptr);
+    void follow(const QString &file);
+signals:
+    void openFile(const QString &path);
+private:
+    QString directory, activeFile;
+    QFileSystemModel *model;
+    QListView *view;
+    QToolButton *title, *up;
+
+    void browse(const QString &path);
+    void selectActive();
+    void showEvent(QShowEvent *event) override;
+};
