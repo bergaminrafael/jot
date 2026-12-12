@@ -56,6 +56,7 @@ Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver
 | Alternar quebra visual | Alt+Z |
 | Buscar, próxima ocorrência, anterior | Ctrl+F, F3, Shift+F3 |
 | Substituir, ir para linha | Ctrl+H, Ctrl+G |
+| Copiar a seleção ou, se estiver vazia, a linha inteira | Ctrl+C |
 | Duplicar linha ou seleção | Ctrl+Shift+D |
 | Mover linhas | Alt+↑ ou Alt+↓ |
 | Adicionar ocorrência à seleção | Ctrl+D |
@@ -65,7 +66,7 @@ Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver
 | Selecionar por caractere em cada cursor | Shift+← ou Shift+→ |
 | Selecionar até o fim ou início da palavra | Ctrl+Shift+→ ou Ctrl+Shift+← |
 | Voltar ao cursor principal | Esc |
-| Formatar JSON, XML ou HTML | Ctrl+Shift+F |
+| Formatar JSON, XML, HTML ou Python (Ruff) | Ctrl+Shift+F |
 | Ajustar fonte, restaurar tamanho | Ctrl+mais, Ctrl+menos, Ctrl+0 |
 
 Com texto selecionado, digite aspas simples, aspas duplas, uma crase, `(`, `[` ou `{`. O Jot envolve cada seleção e mantém o texto interno selecionado. Ctrl+Z desfaz a operação inteira. Em um cursor sem seleção, o Jot insere apenas o caractere digitado.
@@ -74,7 +75,9 @@ Para colocar aspas na primeira palavra de várias linhas, posicione o cursor no 
 
 ### Pasta atual
 
-Ctrl+B mostra os arquivos da pasta da aba ativa. Clique em uma pasta para entrar ou em um arquivo para abrir. A seta para cima volta à pasta superior. Com a lista em foco, Enter abre o item e Backspace sobe um nível. Clique no nome da pasta para escolher outra. Um rascunho mantém a última pasta da janela.
+Ctrl+B mostra os arquivos da pasta da aba ativa. Clique em uma pasta para entrar ou em um arquivo para abrir. A seta para cima volta à pasta superior. Com a lista em foco, Enter abre o item e Backspace sobe um nível. Clique no nome da pasta para escolher outra. Arraste a divisória para ajustar a largura. Cada aba lembra se a barra estava aberta. Ao fechar a aba ativa e voltar a um rascunho, a barra recolhe. Ctrl+B permite reabrir a última pasta da janela.
+
+Ctrl+G abre o campo **Ir para linha** acima do texto. Digite o número e pressione Enter para ir até a linha ou Esc para cancelar.
 
 ### Buscar e substituir
 
@@ -84,7 +87,11 @@ Use **Aa** para diferenciar maiúsculas e `.*` para expressões regulares PCRE2.
 
 ### Formatação e linhas
 
+Na barra inferior, escolha **2 espaços** ou **4 espaços** para a aba atual. A escolha fica guardada na sessão e vale para a próxima indentação ou formatação. Alterar o seletor preserva o texto existente. O padrão é 4 em Python, C++ e SQL e 2 nas demais linguagens.
+
 Ctrl+Shift+F formata a seleção ou a aba inteira. O Jot reconhece objetos e listas JSON, a linguagem HTML ou XML da aba e declarações como `<!doctype html>` e `<?xml`. Para fragmentos ambíguos, escolha **Formatar como** no menu. O JSON mantém a ordem das chaves, chaves repetidas e a representação dos números. O menu também permite compactá-lo.
+
+Em Python, Ctrl+Shift+F chama o **Ruff** instalado no PATH ou em `~/.local/bin`. Também é possível usar **Formatar como → Python (Ruff)** em um rascunho. O Ruff é opcional. Ele recebe a aba inteira (até 8 MiB) pela entrada padrão e pode ampliar a seleção até a instrução completa. O Jot aplica o resultado na aba, com Ctrl+Z para desfazer. Use Ctrl+S para gravar em disco. A configuração do projeto vale para arquivos e os rascunhos usam o modo isolado do Ruff. Uma escolha explícita de espaços na barra inferior prevalece sobre a indentação do projeto.
 
 O formatador de HTML e XML ajusta a indentação entre elementos. Preserva texto misto e blocos como `pre`, `script` e `style`. Pode manter trechos intactos e recusa alguns documentos, como HTML com fechamentos omitidos. Confira o resultado se o espaço entre elementos for significativo.
 
@@ -92,7 +99,7 @@ O menu **Linhas** ordena por bytes UTF-8 nos dois sentidos, inverte a ordem, rem
 
 ### Comparação
 
-Abra dois arquivos ou rascunhos. Na aba mais recente, escolha **Comparar com…** no menu e selecione a outra aba. À esquerda fica o texto escolhido e à direita, a aba ativa. A comparação inclui as edições ainda sem salvar. Use F7 e Shift+F7 para percorrer os blocos e Esc para fechar. A janela é somente leitura e compara o conteúdo em memória no momento da abertura. Requer GNU diffutils.
+Abra dois arquivos ou rascunhos. Na aba mais recente, escolha **Comparar com…** no menu e selecione a outra aba. À esquerda fica o texto escolhido e à direita, a aba ativa. A comparação inclui as edições ainda sem salvar. Em linhas modificadas, o Jot destaca os trechos que mudaram. Inclusões e remoções de linhas inteiras recebem destaque de ponta a ponta. Para limitar o custo em comparações grandes, várias mudanças na mesma linha podem aparecer em um único trecho. Use F7 e Shift+F7 para percorrer os blocos e Esc para fechar. A janela é somente leitura e compara o conteúdo em memória no momento da abertura. Requer GNU diffutils.
 
 No canto inferior direito, clique no nome da linguagem para escolher o realce. Além de texto simples, há C++, CSS, HTML, JavaScript, JSON, Lua, Markdown, Python, Shell, SQL, XML e YAML.
 

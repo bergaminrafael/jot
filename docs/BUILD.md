@@ -38,6 +38,7 @@ It creates a 100 MiB log with 128-byte lines. Timings cover window creation, ope
 - [editor.cpp](../src/editor.cpp) and [selection.cpp](../src/selection.cpp) handle QScintilla, UTF-8 byte offsets, highlighting, transformations and multiple cursors.
 - [folder.cpp](../src/folder.cpp) browses the active directory with a read-only Qt file system model.
 - [search.cpp](../src/search.cpp) runs PCRE2 directly over Scintilla’s UTF-8 buffer. [markup.cpp](../src/markup.cpp) and [lines.cpp](../src/lines.cpp) implement text transformations.
+- [ruff.cpp](../src/ruff.cpp) optionally runs Ruff on stdin and only applies output to an unchanged buffer. The editor suite tests formatting when Ruff is installed and the missing-tool message otherwise.
 - [comparison.cpp](../src/comparison.cpp) sends anonymous in-memory files to the system GNU diff in a worker and aligns the two read-only views using its line ranges.
 - [files.cpp](../src/files.cpp) handles explicit disk saves. [session.cpp](../src/session.cpp) writes recovery copies separately, then atomically replaces the JSON index.
 

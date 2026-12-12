@@ -61,6 +61,7 @@ For other distributions or architectures, see [building from source](docs/BUILD.
 | Toggle current folder, wrap lines | Ctrl+B, Alt+Z |
 | Search, next match, previous match | Ctrl+F, F3, Shift+F3 |
 | Replace, go to line | Ctrl+H, Ctrl+G |
+| Copy selection or entire line when nothing is selected | Ctrl+C |
 | Duplicate line or selection | Ctrl+Shift+D |
 | Move lines | Alt+↑/↓ |
 | Select the next occurrence | Ctrl+D |
@@ -68,19 +69,25 @@ For other distributions or architectures, see [building from source](docs/BUILD.
 | Select a column | Ctrl+drag, Alt+drag or Alt+Shift+↑/↓ |
 | Select characters or words at every cursor | Shift+←/→ or Ctrl+Shift+←/→ |
 | Return to one cursor | Esc |
-| Format JSON, XML or HTML | Ctrl+Shift+F |
+| Format JSON, XML, HTML or Python (Ruff) | Ctrl+Shift+F |
 
 To quote the first word on several lines, start at the first column, extend down with Alt+Shift+↓, press Ctrl+Shift+→ and type a double quote. Each selection ends at its own word boundary. Quotes, backticks and opening brackets wrap the selected text.
 
-Ctrl+B follows the active file’s folder. Click to open a file or enter a directory. Backspace goes up a level while the list has focus. Click the folder name to choose a different directory. Drafts keep the last folder.
+Ctrl+B follows the active file’s folder. Click to open a file or enter a directory. Backspace goes up a level while the list has focus. Click the folder name to choose a different directory. Drag the divider to resize the sidebar. Each tab remembers its visibility. Closing the active tab onto a draft hides the sidebar. Ctrl+B brings back the last folder.
+
+Ctrl+G opens a line number field above the text. Enter jumps to the line and Esc cancels.
+
+Choose **2 espaços** or **4 espaços** in the status bar. The setting is saved per tab and affects subsequent indentation and formatting. It leaves existing text untouched. Python, C++ and SQL default to 4 spaces, other languages to 2.
 
 Ctrl+H opens search and replace. Enter finds the next match, Shift+Enter goes back and Tab moves to the replacement field. Enter there replaces a selected match and advances. **Todas** replaces all matches in the active tab. Toggle **Aa** for case sensitivity and `.*` for PCRE2 regular expressions. For example, replace `order-(\d+)` with `#$1`.
 
 Ctrl+Shift+F formats a selection or the document. For ambiguous fragments, use **Formatar como** to choose JSON, XML or HTML. Choose a syntax highlighter from the status bar. The markup formatter preserves mixed text and preformatted blocks. It can leave regions unchanged or reject HTML with omitted end tags. Check the result if whitespace between elements matters.
 
+For Python, Ctrl+Shift+F calls the optional **Ruff** executable from your PATH or `~/.local/bin`. You can also choose **Formatar como → Python (Ruff)** for a draft. Ruff reads the entire buffer (up to 8 MiB) through stdin and may extend a selection to cover a complete statement. Ctrl+Z undoes the change. Ctrl+S writes it to disk. Files use the project configuration and drafts use Ruff’s isolated mode. An explicit indentation choice in the status bar overrides project indentation.
+
 **Linhas** sorts lines in UTF-8 byte order, reverses them, keeps the first copy of each line, removes blank lines or trims trailing whitespace. It acts on whole selected lines or the active document and normalizes mixed line endings to the first one found. Ctrl+Z undoes a transformation in one step.
 
-Choose **Comparar com…** and select another open tab. Its text appears on the left and the active tab on the right, including unsaved edits. F7 and Shift+F7 move between changes in this read-only snapshot. Esc closes it.
+Choose **Comparar com…** and select another open tab. Its text appears on the left and the active tab on the right, including unsaved edits. Edits within a line are highlighted individually. Large comparisons may group nearby edits to bound the cost. F7 and Shift+F7 move between changes in this read-only snapshot. Esc closes it.
 
 ## Drafts and current limits
 
