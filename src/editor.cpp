@@ -2,7 +2,6 @@
 
 #include <QFileInfo>
 #include <QJsonDocument>
-#include <QSet>
 #include <Qsci/qscilexerbash.h>
 #include <Qsci/qscilexercpp.h>
 #include <Qsci/qscilexercss.h>
@@ -226,36 +225,42 @@ bool Editor::search(const QString &query, bool previous) {
     return false;
 }
 
-void Editor::transformLines(bool deduplicate) {
+QByteArray Editor::range(int start, int end) const {
+    QByteArray input(end - start + 1, Qt::Uninitialized);
+    SendScintilla(SCI_GETTEXTRANGE, start, end, input.data());
+    input.chop(1);
+    return input;
+}
+
+void Editor::replaceRange(int start, int end, const QByteArray &result, bool select) {
+    beginUndoAction();
+    SendScintilla(SCI_SETTARGETRANGE, start, end);
+    SendScintilla(SCI_REPLACETARGET, result.size(), result.constData());
+    if (select) SendScintilla(SCI_SETSEL, start, start + result.size());
+    else SendScintilla(SCI_SETEMPTYSELECTION, start);
+    endUndoAction();
+}
+
+bool Editor::transformLines(LineOp op, QString &error) {
+    if (SendScintilla(SCI_GETSELECTIONS) != 1) {
+        error = "Use uma única seleção para transformar linhas.";
+        return false;
+    }
     int start = 0, end = length();
     if (hasSelectedText()) {
         const int a = SendScintilla(SCI_GETSELECTIONSTART), b = SendScintilla(SCI_GETSELECTIONEND);
         start = SendScintilla(SCI_POSITIONFROMLINE, SendScintilla(SCI_LINEFROMPOSITION, a));
-        end = SendScintilla(SCI_GETLINEENDPOSITION, SendScintilla(SCI_LINEFROMPOSITION, b - 1));
+        const int last = SendScintilla(SCI_LINEFROMPOSITION, b - 1);
+        if (last + 1 < lines()) end = SendScintilla(SCI_POSITIONFROMLINE, last + 1);
     }
-    auto bytes = data().mid(start, end - start);
-    const bool finalBreak = bytes.endsWith('\n');
-    const QByteArray eol = eolMode() == EolWindows ? "\r\n" : "\n";
-    bytes.replace("\r\n", "\n");
-    if (finalBreak) bytes.chop(1);
-    auto rows = bytes.split('\n');
-    if (deduplicate) {
-        QSet<QByteArray> seen;
-        rows.removeIf([&](const auto &row) {
-            if (seen.contains(row)) return true;
-            seen.insert(row);
-            return false;
-        });
-    } else {
-        std::sort(rows.begin(), rows.end());
+    if (SendScintilla(SCI_LINEFROMPOSITION, end) - SendScintilla(SCI_LINEFROMPOSITION, start) > 2000000) {
+        error = "Selecione até 2 milhões de linhas por vez.";
+        return false;
     }
-    auto result = rows.join(eol);
-    if (finalBreak) result += eol;
-    beginUndoAction();
-    SendScintilla(SCI_SETTARGETRANGE, start, end);
-    SendScintilla(SCI_REPLACETARGET, result.size(), result.constData());
-    SendScintilla(SCI_SETSEL, start, start + result.size());
-    endUndoAction();
+    const auto input = range(start, end);
+    const auto result = transformTextLines(input, op);
+    if (result != input) replaceRange(start, end, result, true);
+    return true;
 }
 
 bool Editor::formatJson(bool compact, QString &error) {
@@ -270,9 +275,7 @@ bool Editor::formatJson(bool compact, QString &error) {
         error = "Selecione até 8 MiB de JSON por vez.";
         return false;
     }
-    QByteArray input(end - start + 1, Qt::Uninitialized);
-    SendScintilla(SCI_GETTEXTRANGE, start, end, input.data());
-    input.chop(1);
+    const auto input = range(start, end);
     QJsonParseError issue;
     if (QJsonDocument::fromJson(input, &issue).isNull()) {
         error = QString("Esperava um objeto ou uma lista JSON. Verifique o byte %1.").arg(issue.offset);
@@ -320,13 +323,6 @@ bool Editor::formatJson(bool compact, QString &error) {
         previous = c;
     }
     if (input.endsWith('\n')) out += newline;
-    if (out != input) {
-        beginUndoAction();
-        SendScintilla(SCI_SETTARGETRANGE, start, end);
-        SendScintilla(SCI_REPLACETARGET, out.size(), out.constData());
-        if (selected) SendScintilla(SCI_SETSEL, start, start + out.size());
-        else SendScintilla(SCI_SETEMPTYSELECTION, 0);
-        endUndoAction();
-    }
+    if (out != input) replaceRange(start, end, out, selected);
     return true;
 }

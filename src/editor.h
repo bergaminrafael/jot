@@ -1,6 +1,7 @@
 #pragma once
 
 #include "session.h"
+#include "lines.h"
 #include <Qsci/qsciscintilla.h>
 #include <optional>
 
@@ -19,7 +20,7 @@ public:
     void setWrap(bool wrap);
     void selectNext();
     bool formatJson(bool compact, QString &error);
-    void transformLines(bool deduplicate);
+    bool transformLines(LineOp op, QString &error);
     bool search(const QString &query, bool previous = false);
     bool dirty = false;
 protected:
@@ -29,6 +30,8 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 private:
+    QByteArray range(int start, int end) const;
+    void replaceRange(int start, int end, const QByteArray &result, bool select);
     void updateGutter();
     void splitColumn();
     bool surround(const QString &text);

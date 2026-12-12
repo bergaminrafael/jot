@@ -26,9 +26,10 @@ private slots:
         editor.selectNext();
         QCOMPARE(editor.SendScintilla(Editor::SCI_GETSELECTIONS), 2);
         editor.SendScintilla(Editor::SCI_SETEMPTYSELECTION, 0);
-        editor.transformLines(true);
+        QString error;
+        QVERIFY(editor.transformLines(LineOp::Unique, error));
         QCOMPARE(editor.data(), QByteArray("çã\r\nabc\r\n"));
-        editor.transformLines(false);
+        QVERIFY(editor.transformLines(LineOp::Sort, error));
         QCOMPARE(editor.data(), QByteArray("abc\r\nçã\r\n"));
         editor.undo();
         QCOMPARE(editor.data(), QByteArray("çã\r\nabc\r\n"));
@@ -38,6 +39,31 @@ private slots:
         editor.setLanguage("SQL");
         editor.setLanguage("Texto simples");
         QCOMPARE(editor.data(), tab.content);
+    }
+
+    void lineCommands() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *e = window.current();
+        e->setText("antes\r\nb\r\na\r\ndepois");
+        e->setSelection(1, 0, 3, 0);
+        QString error;
+        QVERIFY(e->transformLines(LineOp::Sort, error));
+        QCOMPARE(e->data(), QByteArray("antes\r\na\r\nb\r\ndepois"));
+        QCOMPARE(e->selectedText(), QString("a\r\nb\r\n"));
+        e->undo();
+        QCOMPARE(e->data(), QByteArray("antes\r\nb\r\na\r\ndepois"));
+        e->setText("a\nb\nc");
+        e->setCursorPosition(1, 0);
+        QTest::keyClick(e, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(e->data(), QByteArray("b\na\nc"));
+        QTest::keyClick(e, Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(e->data(), QByteArray("a\nb\nc"));
+        QTest::keyClick(e, Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(e->data(), QByteArray("a\nb\nb\nc"));
     }
 
     void surroundSelection() {

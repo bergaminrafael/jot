@@ -244,6 +244,14 @@ void Window::commands(QMenu *menu) {
     menu->addSeparator();
     command("Buscar…", "Ctrl+F", [this] { toggleSearch(true); });
     command("Selecionar próxima ocorrência", "Ctrl+D", [this] { current()->selectNext(); });
+    command("Ir para linha…", "Ctrl+G", [this] {
+        auto *editor = current();
+        int row, col;
+        editor->getCursorPosition(&row, &col);
+        bool ok;
+        const auto line = QInputDialog::getInt(this, "Ir para linha", "Linha", row + 1, 1, editor->lines(), 1, &ok);
+        if (ok) editor->setCursorPosition(line - 1, 0);
+    });
     auto json = [this](bool compact) {
         QString error;
         if (!current()->formatJson(compact, error))
@@ -251,8 +259,28 @@ void Window::commands(QMenu *menu) {
     };
     command("Formatar JSON", "Ctrl+Shift+F", [json] { json(false); });
     command("Compactar JSON", "", [json] { json(true); });
-    command("Ordenar linhas", "", [this] { current()->transformLines(false); });
-    command("Remover linhas duplicadas", "", [this] { current()->transformLines(true); });
+    auto *lines = menu->addMenu("Linhas");
+    auto lineOp = [this, lines](QString label, LineOp op) {
+        lines->addAction(label, this, [this, op] {
+            QString error;
+            if (!current()->transformLines(op, error)) QMessageBox::warning(this, "Linhas", error);
+        });
+    };
+    lineOp("Ordenar em ordem crescente", LineOp::Sort);
+    lineOp("Ordenar em ordem decrescente", LineOp::SortDescending);
+    lineOp("Inverter ordem", LineOp::Reverse);
+    lineOp("Remover duplicadas", LineOp::Unique);
+    lineOp("Remover vazias", LineOp::RemoveBlank);
+    lineOp("Remover espaços no fim", LineOp::TrimEnd);
+    lines->addSeparator();
+    auto edit = [this, lines](QString label, QString shortcut, int message) {
+        auto *action = lines->addAction(label, this, [this, message] { current()->SendScintilla(message); });
+        action->setShortcut(QKeySequence(shortcut));
+        addAction(action);
+    };
+    edit("Duplicar linha ou seleção", "Ctrl+Shift+D", Editor::SCI_SELECTIONDUPLICATE);
+    edit("Mover para cima", "Alt+Up", Editor::SCI_MOVESELECTEDLINESUP);
+    edit("Mover para baixo", "Alt+Down", Editor::SCI_MOVESELECTEDLINESDOWN);
     menu->addSeparator();
     command("Pasta atual", "Ctrl+B", [this] { toggleSide->toggle(); });
     command("Quebra visual de linha", "Alt+Z", [this] { wrap->toggle(); });
