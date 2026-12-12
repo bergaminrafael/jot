@@ -1,4 +1,5 @@
 #include "window.h"
+#include "comparison.h"
 #include "editor.h"
 #include "files.h"
 #include "folder.h"
@@ -295,6 +296,19 @@ void Window::commands(QMenu *menu) {
     command("Buscar…", "Ctrl+F", [this] { toggleSearch(true); });
     command("Substituir…", "Ctrl+H", [this] { toggleSearch(true, true); });
     command("Selecionar próxima ocorrência", "Ctrl+D", [this] { current()->selectNext(); });
+    auto *compare = menu->addMenu("Comparar com…");
+    connect(compare, &QMenu::aboutToShow, this, [this, compare] {
+        compare->clear();
+        for (int i = 0; i < stack->count(); ++i) {
+            auto *other = at(i);
+            if (other == current()) continue;
+            const auto &tab = other->tab;
+            const auto label = tab.path.isEmpty() ? tab.title : tab.path;
+            compare->addAction(Style::fileIcon(tab.language), QString(label).replace("&", "&&"), this,
+                [this, other] { showComparison(this, *other, *current(), settings.fontSize); });
+        }
+        if (compare->isEmpty()) compare->addAction("Abra mais uma aba para comparar")->setEnabled(false);
+    });
     command("Ir para linha…", "Ctrl+G", [this] {
         auto *editor = current();
         int row, col;

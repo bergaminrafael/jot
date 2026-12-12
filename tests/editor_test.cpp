@@ -1,4 +1,7 @@
 #include "editor.h"
+#include "comparison.h"
+#include <QDialog>
+#include <QScrollBar>
 #include "files.h"
 #include "style.h"
 #include "window.h"
@@ -107,6 +110,55 @@ private slots:
         QCOMPARE(e->selectedText(), QString("a"));
         QTest::keyClick(into, Qt::Key_Escape);
         QVERIFY(!query->isVisible());
+    }
+
+    void compare() {
+        auto same = compareText("abc", "abc");
+        QVERIFY2(same.error.isEmpty(), qPrintable(same.error));
+        QVERIFY(same.changes.isEmpty());
+        QCOMPARE(same.left.text, QByteArray("abc"));
+        auto result = compareText("um\ndois\ntrês\nquatro\n", "zero\num\nII\nIII\nquatro\nfim\n");
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QCOMPARE(result.changes, QVector<int>({0, 2, 5}));
+        QCOMPARE(result.changedRows, QVector<int>({0, 2, 3, 5}));
+        QCOMPARE(result.left.text, QByteArray("\num\ndois\ntrês\nquatro\n"));
+        QCOMPARE(result.right.text, QByteArray("zero\num\nII\nIII\nquatro\nfim"));
+        QCOMPARE(result.left.numbers, QVector<int>({0, 1, 2, 3, 4, 0}));
+        auto removed = compareText("a\nb", "");
+        QCOMPARE(removed.right.numbers, QVector<int>({0, 0}));
+        QCOMPARE(removed.left.text, QByteArray("a\nb"));
+        QVERIFY(!compareText("a\n", "a").changes.isEmpty());
+        QVERIFY(!compareText("a\r\n", "a\n").changes.isEmpty());
+    }
+
+    void compareUi() {
+        QWidget parent;
+        parent.resize(930, 540);
+        TabState left, right;
+        left.title = "pedidos.csv";
+        right.title = "Rascunho 1";
+        left.content = "produto,valor\ncaderno,69.90\ncaneta,24.50\nlápis,6.50\n";
+        right.content = "produto,valor\ncaderno,64.90\ncaneta,24.50\nborracha,3.00\nlápis,6.50\n";
+        for (int i = 0; i < 50; ++i) {
+            left.content += QByteArray::number(i) + ",0\n";
+            right.content += QByteArray::number(i) + ",0\n";
+        }
+        Editor a(left, {}), b(right, {});
+        showComparison(&parent, a, b, 15);
+        auto *dialog = parent.findChild<QDialog *>();
+        QVERIFY(dialog);
+        auto *status = dialog->findChild<QLabel *>();
+        QTRY_COMPARE(status->text(), QString("Alteração 1 de 2"));
+        const auto panes = dialog->findChildren<QsciScintilla *>();
+        QCOMPARE(panes.size(), 2);
+        QVERIFY(panes[0]->isReadOnly() && panes[1]->isReadOnly());
+        QTest::keyClick(dialog, Qt::Key_F7);
+        QCOMPARE(status->text(), QString("Alteração 2 de 2"));
+        auto dest = qEnvironmentVariable("JOT_SCREENSHOTS");
+        if (!dest.isEmpty()) QVERIFY(dialog->grab().save(dest + "/diff.png"));
+        panes[0]->setFirstVisibleLine(10);
+        QTRY_COMPARE(panes[1]->firstVisibleLine(), 10);
+        dialog->close();
     }
 
     void lineCommands() {
