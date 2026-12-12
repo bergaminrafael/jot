@@ -32,7 +32,7 @@ const Language options[] = {
     {"JSON", {"json", "jsonl", "jsonc"}, makeLexer<QsciLexerJSON>},
     {"Lua", {"lua"}, makeLexer<QsciLexerLua>},
     {"Markdown", {"md", "markdown"}, makeLexer<QsciLexerMarkdown>},
-    {"Python", {"py"}, makeLexer<QsciLexerPython>},
+    {"Python", {"py", "pyi", "pyw"}, makeLexer<QsciLexerPython>},
     {"Shell", {"sh", "bash", "zsh"}, makeLexer<QsciLexerBash>},
     {"SQL", {"sql"}, makeLexer<QsciLexerSQL>},
     {"XML", {"xml", "svg"}, makeLexer<QsciLexerXML>},

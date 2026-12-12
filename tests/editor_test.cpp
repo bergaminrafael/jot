@@ -9,6 +9,8 @@
 #include <QClipboard>
 #include <QMenu>
 #include <QSplitter>
+#include <QStandardPaths>
+#include <QProcess>
 #include <QLineEdit>
 #include <QListView>
 #include <QFileSystemModel>
@@ -420,6 +422,66 @@ private slots:
         QCOMPARE(editor.data(), QByteArray("incompleto {"));
     }
 
+    void ruff() {
+        if (QStandardPaths::findExecutable("ruff").isEmpty() &&
+            QStandardPaths::findExecutable("ruff", {QDir::home().filePath(".local/bin")}).isEmpty()) {
+            Editor editor({}, {});
+            editor.setText("x=1");
+            QString error;
+            editor.formatPython([&](const QString &message) { error = message; });
+            QVERIFY(error.contains("Ruff não encontrado"));
+            QCOMPARE(editor.data(), QByteArray("x=1"));
+            return;
+        }
+        QTemporaryDir dir;
+        QFile config(dir.filePath("ruff.toml"));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        config.write("[format]\nquote-style = 'single'\n");
+        config.close();
+        QFile source(dir.filePath("meu arquivo.py"));
+        const QByteArray raw = "def teste(a,b):\n  return \"olá\",a+b\n";
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        source.write(raw);
+        source.close();
+        Window window(dir.path());
+        QVERIFY(window.start({source.fileName()}));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *e = window.current();
+        QCOMPARE(e->tab.language, QString("Python"));
+        QTest::keyClick(e, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(e->data(), QByteArray("def teste(a, b):\n    return 'olá', a + b\n"));
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QCOMPARE(source.readAll(), raw);
+        e->undo();
+        QCOMPARE(e->data(), raw);
+        e->setSpaces(2);
+        QString error;
+        auto report = [&error](const QString &message) { error = message; };
+        e->formatPython(report);
+        QTRY_VERIFY(e->findChildren<QProcess *>().isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(e->data(), QByteArray("def teste(a, b):\n  return 'olá', a + b\n"));
+
+        Editor draft({}, {});
+        draft.setText("á =   1\r\nb=   2\r\n");
+        draft.setSelection(1, 0, 1, 6);
+        draft.formatPython(report);
+        QTRY_VERIFY(draft.findChildren<QProcess *>().isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(draft.data(), QByteArray("á =   1\r\nb = 2\r\n"));
+        draft.setText("def (");
+        draft.formatPython(report);
+        QTRY_VERIFY(!error.isEmpty());
+        QCOMPARE(draft.data(), QByteArray("def ("));
+        error.clear();
+        draft.setText("abc= 1");
+        draft.formatPython(report);
+        draft.setText("abc= 12");
+        QTRY_VERIFY(error.contains("mudou"));
+        QCOMPARE(draft.data(), QByteArray("abc= 12"));
+    }
+
     void copyLine() {
         TabState state;
         state.content = "olá\r\n  maçã 🍎\r\nfim";
@@ -521,6 +583,18 @@ private slots:
             auto *button = window.findChild<QToolButton *>("indent");
             button->menu()->actions().last()->trigger();
             QCOMPARE(window.current()->indentationWidth(), 4);
+            QVERIFY(window.checkpoint());
+            {
+                Window visible(dir.path());
+                QVERIFY(visible.start());
+                visible.show();
+                QVERIFY(QTest::qWaitForWindowActive(&visible));
+                auto *panel = visible.findChild<QWidget *>("sidebar");
+                QVERIFY(panel->isVisible());
+                QCOMPARE(panel->width(), width);
+            }
+            window.activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
             window.open({b});
             QCOMPARE(window.current()->indentationWidth(), 2);
             QVERIFY(sidebar->isVisible());

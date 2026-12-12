@@ -3,6 +3,7 @@
 #include "session.h"
 #include "lines.h"
 #include <Qsci/qsciscintilla.h>
+#include <functional>
 #include <optional>
 
 enum class SearchAction { Next, Previous, Replace, ReplaceAll };
@@ -27,6 +28,7 @@ public:
     void setSpaces(int width);
     void selectNext();
     bool format(QString language, bool compact, QString &error);
+    void formatPython(std::function<void(const QString &)> report);
     bool transformLines(LineOp op, QString &error);
     int search(const Search &options, SearchAction action, QString &error, const QString &replacement = {});
     bool dirty = false;
@@ -46,6 +48,7 @@ private:
     std::optional<QPoint> pendingClick;
     int sizePx;
     int digits = 0;
+    bool formatting = false;
     int emptyMatch = -1;
     QString emptyPattern;
 };

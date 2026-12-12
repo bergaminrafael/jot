@@ -391,17 +391,21 @@ void Window::commands(QMenu *menu) {
     });
     command("Ir para linha…", "Ctrl+G", &Window::goToLine);
     auto format = [this](QString language = {}, bool compact = false) {
-        QString error;
-        if (!current()->format(language, compact, error)) {
+        auto report = [this](const QString &error) {
             QMessageBox warning(QMessageBox::Warning, "Formatar", error, QMessageBox::Ok, this);
             warning.setTextFormat(Qt::PlainText);
             warning.exec();
-        }
+        };
+        if (language == "Python" || (language.isEmpty() && current()->tab.language == "Python"))
+            return current()->formatPython(report);
+        QString error;
+        if (!current()->format(language, compact, error)) report(error);
     };
     command("Formatar texto", "Ctrl+Shift+F", [format] { format(); });
     auto *formats = menu->addMenu("Formatar como");
     for (const auto &name : {"JSON", "XML", "HTML"})
         formats->addAction(Style::fileIcon(name), name, this, [format, name] { format(name); });
+    formats->addAction(Style::fileIcon("Python"), "Python (Ruff)", this, [format] { format("Python"); });
     formats->addAction("Compactar JSON", this, [format] { format("JSON", true); });
     auto *lines = menu->addMenu("Linhas");
     auto lineOp = [this, lines](QString label, LineOp op) {
