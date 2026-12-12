@@ -1,0 +1,71 @@
+name: Linux build and release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build \
+            ca-certificates curl patch python3 qt6-base-dev qt6-qpa-plugins qt6-wayland \
+            libqt6svg6 libssl-dev fonts-dejavu-core desktop-file-utils shellcheck
+      - name: Check shell scripts
+        run: shellcheck install.sh tools/{fast-qsci,package,ubuntu-deps} tests/install_test.sh
+      - name: Build indexed QScintilla
+        run: ./tools/fast-qsci
+      - name: Compile and test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure --timeout 60
+      - name: Package and test the installer
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            ./tools/package "$GITHUB_REF_NAME"
+          else
+            ./tools/package
+          fi
+          bash tests/install_test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jot-linux-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jot-linux-x86_64
+          path: dist
+      - name: Publish tested files
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+            --title "Jot $GITHUB_REF_NAME" --generate-notes \
+            jot-linux-x86_64.tar.gz jot-source.tar.gz install.sh SHA256SUMS

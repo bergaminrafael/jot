@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run from a clean checkout after building and testing the indexed Qt build.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $(uname -sm) == "Linux x86_64" ]] || { echo 'Expected Linux x86_64.' >&2; exit 1; }
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+cmake --install build --strip --prefix "$stage/jot"
+test -f "$stage/jot/lib/libqscintilla2_qt6.so.15"
+export QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME='' QT_QPA_PLATFORMTHEME_QT6=''
+version=$("$stage/jot/bin/jot" --version)
+version=${version#jot }
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+if [[ -n ${1:-} && $1 != "v$version" ]]; then
+    echo "Tag $1 does not match CMake version v$version" >&2
+    exit 1
+fi
+desktop-file-validate "$stage/jot/share/applications/jot.desktop"
+ldd "$stage/jot/bin/jot" | grep -F "$stage/jot/bin/../lib/libqscintilla2_qt6.so.15" >/dev/null
+# Include the exact upstream archive used in this build, not a mutable URL.
+mkdir -p "$stage/jot-source/.deps/qsci" dist
+git archive HEAD | tar -x -C "$stage/jot-source"
+cp .deps/qsci/qscintilla2_2.14.1+dfsg.orig.tar.xz "$stage/jot-source/.deps/qsci/"
+tar -czf dist/jot-source.tar.gz -C "$stage" jot-source
+tar -czf dist/jot-linux-x86_64.tar.gz -C "$stage" jot
+cp install.sh dist/
+(cd dist && sha256sum jot-linux-x86_64.tar.gz jot-source.tar.gz install.sh > SHA256SUMS)

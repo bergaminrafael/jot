@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("jot");
     app.setApplicationDisplayName("Jot");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(JOT_VERSION);
     app.setDesktopFileName("jot");
     Style::apply(app);
     QCommandLineParser parser;
@@ -28,7 +28,13 @@ int main(int argc, char **argv) {
     for (const auto &path : parser.positionalArguments())
         paths << QFileInfo(path).absoluteFilePath();
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
     const auto root = QStandardPaths::writableLocation(QStandardPaths::StateLocation);
+#else
+    QString state = qEnvironmentVariable("XDG_STATE_HOME");
+    if (!QDir::isAbsolutePath(state)) state = QDir::homePath() + "/.local/state";
+    const auto root = QDir(state).filePath(app.applicationName());
+#endif
     if (root.isEmpty() || !QDir().mkpath(root)) {
         QMessageBox::critical(nullptr, "Jot", "Não foi possível criar a pasta da sessão.");
         return 1;

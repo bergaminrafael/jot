@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Jot
+GenericName=Text Editor
+GenericName[pt_BR]=Editor de texto
+Comment=Edit text files and keep drafts between sessions
+Comment[pt_BR]=Edite arquivos de texto e mantenha rascunhos entre sessões
+Exec=jot -- %F
+Icon=jot
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;application/json;text/markdown;
+StartupWMClass=jot

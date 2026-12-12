@@ -1,3 +1,8 @@
+QScintilla 2.14.1, src/SciAccessibility.cpp
+Copyright (c) 2023 Riverbank Computing Limited
+Modified by the Jot project on 2026-12-11 under GPL-3.0-only.
+Skip unused accessibility notifications and index character offsets by line.
+
 --- a/src/SciAccessibility.cpp
 +++ b/src/SciAccessibility.cpp
 @@ -113,2 +113,5 @@

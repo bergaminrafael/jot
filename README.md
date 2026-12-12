@@ -1,73 +1,82 @@
 # Jot
 
-Editor de texto pessoal para Linux. Uma aba nova já é um rascunho. Pode colar um texto, fechar a janela e continuar de onde parou. Só é preciso escolher um arquivo ao salvar em disco.
+[Português do Brasil](README.pt-BR.md) · [Build and release guide](docs/BUILD.md)
 
-![Jot com um rascunho e um arquivo JSON de exemplo](docs/jot.png)
+Jot is a small Linux text editor for drafts, logs, and structured text. Paste something into a new tab, close the window, and pick up where you left off. Give it a filename only when you want to save it to disk.
 
-## Usar
+![Jot editing a JSON file beside an untitled draft](docs/jot.png)
 
-Com o projeto compilado, execute `./build/jot` ou `./build/jot arquivo.json notas.txt`. Uma segunda invocação encaminha os arquivos à janela aberta. A interface usa Inter e JetBrains Mono quando disponíveis.
+The interface is in Brazilian Portuguese. Jot uses Qt 6 and a patched QScintilla. It runs on Wayland and X11.
 
-| Ação | Atalho |
+## Install or update
+
+After the first stable [release](https://github.com/bergaminrafael/jot/releases), run the following command on **Linux x86_64**.
+
+```bash
+curl -fsSL https://github.com/bergaminrafael/jot/releases/latest/download/install.sh | bash
+```
+
+The installer checks the package against the release's SHA-256 manifest and runs a startup check before switching versions. It installs under `~/.local/opt/jot`, links `~/.local/bin/jot` and adds a desktop entry. It does not use sudo, edit your shell profile or change your default editor. Restart Jot to use an update.
+
+Piping to Bash executes code from this repository. The checksum detects a damaged download. It cannot protect against a compromised release. To review the script before running it or install a specific version, download it first.
+
+```bash
+curl -fsSLo install.sh https://github.com/bergaminrafael/jot/releases/latest/download/install.sh
+less install.sh
+bash install.sh --version v0.1.0
+```
+
+For a build from **GitHub Actions**, download the `jot-linux-x86_64` artifact from a trusted run, unzip it and run `bash install.sh --local` in that folder. This also works before the first release.
+
+Run `jot` or `jot file.json notes.txt`. If `~/.local/bin` isn't on your PATH, use `~/.local/bin/jot` or open Jot from the app menu.
+
+To remove Jot and keep the session, run `bash install.sh --uninstall` from a downloaded copy, or use the release installer.
+
+```bash
+curl -fsSL https://github.com/bergaminrafael/jot/releases/latest/download/install.sh | bash -s -- --uninstall
+```
+
+## Requirements
+
+Release builds target Ubuntu 24.04 x86_64 and have also been tested on Ubuntu 26.04. Jot bundles the patched QScintilla library. It uses your system's Qt 6.4 or newer, Qt SVG and platform plugins, OpenSSL 3 and desktop fonts. If those libraries are missing, install them once before running the installer.
+
+```bash
+# Ubuntu 24.04
+sudo apt install libqt6widgets6t64 libqt6network6t64 libqt6svg6 libssl3t64 qt6-qpa-plugins qt6-wayland
+
+# Ubuntu 26.04
+sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 qt6-qpa-plugins qt6-wayland
+```
+
+For other distributions or architectures, see [building from source](docs/BUILD.md).
+
+## Editing
+
+| Action | Shortcut |
 | --- | --- |
-| Novo rascunho, abrir arquivo | Ctrl+N, Ctrl+O |
-| Renomear rascunho | F2 ou clique duplo na aba |
-| Salvar em disco, salvar como | Ctrl+S, Ctrl+Shift+S |
-| Alternar abas | Ctrl+Tab, Ctrl+Shift+Tab |
-| Fechar a aba | Ctrl+W ou clique do meio |
-| Fechar a janela mantendo a sessão | Ctrl+Q |
-| Exibir abas na lateral | Ctrl+B |
-| Alternar quebra visual | Alt+Z |
-| Buscar, próxima ocorrência, anterior | Ctrl+F, F3, Shift+F3 |
-| Adicionar ocorrência à seleção | Ctrl+D |
-| Adicionar ou remover um cursor | Ctrl + clique ou Alt + clique |
-| Selecionar em coluna | Ctrl + arrastar ou Alt + arrastar |
-| Estender a coluna pelo teclado | Alt+Shift+↑ ou Alt+Shift+↓ |
-| Selecionar por caractere em cada cursor | Shift+← ou Shift+→ |
-| Selecionar até o fim ou início da palavra | Ctrl+Shift+→ ou Ctrl+Shift+← |
-| Voltar ao cursor principal | Esc |
-| Formatar objeto ou lista JSON | Ctrl+Shift+F |
-| Ajustar fonte, restaurar tamanho | Ctrl+mais, Ctrl+menos, Ctrl+0 |
+| New draft, rename draft | Ctrl+N, F2 |
+| Open, save, save as | Ctrl+O, Ctrl+S, Ctrl+Shift+S |
+| Switch tabs, close tab | Ctrl+Tab, Ctrl+W |
+| Quit and keep the session | Ctrl+Q |
+| Toggle sidebar, wrap lines | Ctrl+B, Alt+Z |
+| Search, next match, previous match | Ctrl+F, F3, Shift+F3 |
+| Select the next occurrence | Ctrl+D |
+| Add or remove a cursor | Ctrl+click or Alt+click |
+| Select a column | Ctrl+drag, Alt+drag or Alt+Shift+↑/↓ |
+| Select characters or words at every cursor | Shift+←/→ or Ctrl+Shift+←/→ |
+| Return to one cursor | Esc |
+| Format JSON | Ctrl+Shift+F |
 
-Com texto selecionado, digite aspas simples, aspas duplas, uma crase, `(`, `[` ou `{`. O Jot envolve cada seleção e mantém o texto interno selecionado. Ctrl+Z desfaz a operação inteira. Em um cursor sem seleção, o Jot insere apenas o caractere digitado.
+To quote the first word on several lines, start at the first column, extend down with Alt+Shift+↓, press Ctrl+Shift+→ and type a double quote. Each selection ends at its own word boundary. Quotes, backticks and opening brackets wrap the selected text.
 
-Para colocar aspas na primeira palavra de várias linhas, posicione o cursor no início da primeira linha e estenda a coluna com Alt+Shift+↓. Pressione Ctrl+Shift+→ e digite `"`. Cada seleção termina no fim da palavra, mesmo com palavras de tamanhos diferentes. Sem Shift, Ctrl+→ continua avançando até o início da palavra seguinte.
+The menu also offers JSON compaction, bytewise sorting and duplicate line removal. Choose a syntax highlighter from the status bar.
 
-O menu também compacta JSON, ordena linhas por bytes UTF-8 e remove duplicatas, preservando a primeira ocorrência. As operações de linha abrangem as linhas tocadas pela seleção ou o documento inteiro. O formatador preserva a ordem das chaves, chaves repetidas e a representação dos números. Cada transformação pode ser desfeita com Ctrl+Z.
+## Drafts and current limits
 
-No canto inferior direito, clique no nome da linguagem para escolher o realce. Além de texto simples, há C++, CSS, HTML, JavaScript, JSON, Lua, Markdown, Python, Shell, SQL, XML e YAML.
+Closing the window saves the session. Closing a tab asks before discarding pending edits. Jot keeps **unencrypted** recovery copies in `$XDG_STATE_HOME/jot/session` (normally `~/.local/state/jot/session`). It schedules background saves every 900 ms while editing. A crash can lose recent edits. Only an explicit save writes changes back to the original file.
 
-## Sessão e limites da versão 0.1
+Jot currently accepts UTF-8 files up to 256 MiB. Automatic highlighting is disabled for newly opened files above 8 MiB. JSON formatting accepts up to 8 MiB at a time. Extremely long lines and large selections can use significant memory. The [build guide](docs/BUILD.md) includes tests, architecture notes and planned work.
 
-- Fechar a **janela** guarda abas, texto pendente, aba ativa, seleção principal e posição de leitura. Fechar uma **aba** com conteúdo pendente pede confirmação antes de descartar.
-- O Jot guarda cópias em texto local sem criptografia, por padrão em `~/.local/state/jot/session/`. A pasta da sessão tem permissão 0700 e os arquivos 0600. Evite usar rascunhos para segredos.
-- Após uma edição, um temporizador de 900 ms agenda a gravação em segundo plano. Fechar normalmente força uma última gravação. Uma interrupção pode perder o que ainda não foi gravado. A sessão não substitui um backup.
-- Arquivos sem alterações são relidos do disco. Para arquivos modificados, só o comando de salvar grava no original. Uma divergência do hash pede confirmação. A substituição é atômica. Links físicos múltiplos, links quebrados e arquivos de outro proprietário exigem outro destino. ACLs e atributos estendidos podem ser perdidos.
-- Abertura e gravação de arquivos UTF-8 até 256 MiB, sem bytes nulos. O BOM é preservado. O texto ocupa memória e cada documento modificado também gera uma cópia de recuperação. Acima de 8 MiB, arquivos novos abrem sem realce automático. Linhas muito longas, quebra visual e operações sobre muitas linhas podem aumentar o custo.
-- Formatação de JSON limitada a 8 MiB por seleção ou documento. Comparação lado a lado e formatação de HTML e XML ficam para versões futuras.
+## License
 
-## Compilar neste Ubuntu
-
-A compilação usa C++17, CMake, Ninja, Qt 6 Widgets e Concurrent, QScintilla e OpenSSL 3. Os testes usam Qt Test e Python 3. Os scripts abaixo usam o APT para obter dependências na pasta local `.deps`, aproveitando o Qt de execução, os plugins SVG e o suporte a Wayland presentes no Ubuntu 26.04 desta máquina. Não exigem sudo.
-
-```sh
-./tools/ubuntu-deps
-./tools/fast-qsci
-cmake -S . -B build -G Ninja
-cmake --build build -j 4
-ctest --test-dir build --output-on-failure
-./build/jot
-```
-
-O segundo script compila uma cópia local do QScintilla 2.14.1 (GPLv3), obtida do Debian e verificada por SHA-256. A correção em [tools/qsci-offsets.patch](tools/qsci-offsets.patch) evita converter texto quando a acessibilidade está inativa e aproveita o índice UTF-32 de linhas para calcular posições quando está ativa. Sem esse passo a compilação usa a biblioteca empacotada, que pode tornar a edição lenta no fim de um arquivo grande.
-
-O executável procura as bibliotecas dentro da pasta do projeto. Reconfigure e recompile se mudar o projeto de lugar. Não é um executável portátil.
-
-## Verificar desempenho
-
-```sh
-cmake --build build --target jot_bench
-QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QPA_PLATFORMTHEME_QT6= ./build/jot_bench
-```
-
-O teste gera um log temporário de 100 MiB com linhas de 128 bytes. Mede a criação da janela, abertura até a primeira captura, navegação ao final com digitação de dois caracteres e gravação síncrona da sessão. O arquivo acabou de ser escrito e pode estar em cache. Esse teste não mede a interação com o compositor nem simula uma linha única de 100 MiB.
+Copyright © 2026 Rafael Bergamin. Licensed under [GNU GPL version 3 only](LICENSE), without warranty. See [third-party notices](THIRD_PARTY.md).
