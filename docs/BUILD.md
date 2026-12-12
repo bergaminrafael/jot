@@ -68,4 +68,4 @@ The default installation target is `bergaminrafael/jot`. Forks can set `JOT_REPO
 
 ## Roadmap
 
-Future work includes reducing memory use on large edits and making drafts available as ordinary text files in a user-selected directory. Synchronization would be handled by external tools.
+See the [project roadmap](../ROADMAP.md) for release priorities and planned features (in Brazilian Portuguese).

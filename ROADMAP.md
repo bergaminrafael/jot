@@ -1,0 +1,68 @@
+# Roadmap do Jot
+
+O Jot é um editor de texto leve para Linux. A prioridade é abrir arquivos grandes, trabalhar com texto e dados e retomar rascunhos sem precisar salvar cada um em disco.
+
+**Agora** vamos concluir a 0.1.0 com foco em confiabilidade. **O primeiro passo da 0.2.0 é a paleta de comandos.** Assim que ela estiver funcional, já podemos experimentar o Jot no uso diário e decidir quais ações precisam continuar nos menus.
+
+Os itens marcados já foram verificados. Os atalhos dos recursos futuros são propostas. Para consultar o que já funciona, veja o [guia de uso](README.pt-BR.md).
+
+## 0.1.0 — Confiabilidade e primeira publicação
+
+- [x] Testar a recuperação de uma sessão gravada após encerrar o processo à força.
+- [x] Detectar conflitos ao salvar um arquivo alterado em disco e pedir confirmação antes de sobrescrever.
+- [x] Medir a abertura, a edição no fim e a gravação da sessão com um arquivo de 100 MiB.
+- [x] Preparar o GitHub Actions e testar localmente a instalação, a atualização e a remoção com preservação dos rascunhos.
+- [ ] Revisar falhas e casos extremos ao abrir, salvar, fechar e recuperar abas. Cobrir interrupções durante a gravação da sessão.
+- [ ] Avisar quando um arquivo aberto mudar ou desaparecer no disco. Permitir recarregar ou manter o texto local sem descartar edições silenciosamente.
+- [ ] Restaurar tamanho e estado da janela. Recuperar a posição quando o ambiente permitir, respeitando o [posicionamento de janelas no Wayland](https://doc.qt.io/qt-6/application-windows.html#wayland-peculiarities).
+- [ ] Revisar desempenho e consumo de memória com arquivos grandes, linhas longas e várias abas modificadas.
+- [ ] Publicar o repositório no GitHub, validar o fluxo de build e publicar a versão `v0.1.0`. Testar a instalação por `curl | bash` a partir da release pública.
+
+O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir os testes e gerar os pacotes.
+
+## 0.2.0 — Paleta de comandos e uso diário
+
+### Primeiro, tornar os comandos fáceis de encontrar
+
+- [ ] Abrir a paleta com `Ctrl+Shift+P`. Filtrar ações pelo nome, mostrar os atalhos e permitir navegar, executar e cancelar pelo teclado.
+- [ ] Compartilhar as ações entre paleta, menus e atalhos para que os três caminhos tenham o mesmo comportamento.
+- [ ] **Depois de validar a paleta**, revisar menus, diálogos e estados vazios. Antes de retirar uma ação do menu, conferir que ela continua acessível pela paleta.
+
+### Navegação e edição
+
+- [ ] Buscar abas e arquivos recentes com `Ctrl+P`.
+- [ ] Reabrir a última aba fechada com `Ctrl+Shift+T`.
+- [ ] Destacar e contar as ocorrências da busca. Permitir substituir apenas dentro da seleção.
+- [ ] Selecionar todas as ocorrências com `Ctrl+Shift+L`.
+- [ ] Comentar e descomentar linhas com `Ctrl+/`.
+- [ ] Converter texto entre maiúsculas e minúsculas.
+- [ ] Adicionar ordenação numérica e natural ao menu de linhas e à paleta.
+- [ ] Dividir a área de edição em dois painéis com `Ctrl+\`.
+- [ ] Marcar linhas com `Ctrl+F2` e navegar entre as marcações.
+
+## 0.3.0 — Rascunhos como arquivos locais
+
+- [ ] Guardar rascunhos como arquivos de texto comuns em uma pasta escolhida pelo usuário.
+- [ ] Sugerir nomes a partir da primeira linha e buscar por título ou conteúdo.
+- [ ] Permitir favoritar, arquivar e recuperar rascunhos descartados.
+- [ ] Tratar alterações externas sem perder edições locais. A sincronização fica a cargo da ferramenta que o usuário escolher. Abas, posições de leitura e preferências permanecem locais.
+
+## 0.4.0 — Personalização
+
+- [ ] Oferecer temas claro e escuro e acompanhar o tema do sistema.
+- [ ] Permitir escolher a fonte e personalizar atalhos.
+- [ ] Configurar a indentação padrão por linguagem.
+- [ ] Permitir configurar outros formatadores externos, seguindo a integração opcional com o Ruff.
+- [ ] Oferecer abas verticais como alternativa às horizontais.
+
+## 1.0.0 — Maturidade
+
+- [ ] Abrir e salvar em outras codificações, incluindo Windows-1252 e ISO-8859-1.
+- [ ] Reduzir o custo de trabalhar com arquivos muito grandes.
+- [ ] Oferecer histórico local de versões.
+- [ ] Aprimorar a comparação de arquivos com base no uso diário.
+- [ ] Disponibilizar pacotes para mais distribuições Linux.
+
+## Limites do projeto
+
+O foco é editar texto. Terminal integrado, gerenciamento de projetos, Git, LSP, autocompletar inteligente, marketplace de extensões e assistente de IA ficam fora do escopo. O Jot também dispensa contas e serviço próprio de sincronização.

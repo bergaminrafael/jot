@@ -1,6 +1,6 @@
 # Jot
 
-[English](README.md) · [Compilação e releases](docs/BUILD.md)
+[English](README.md) · [Compilação e releases](docs/BUILD.md) · [Roadmap](ROADMAP.md)
 
 Editor de texto pessoal para Linux. Uma aba nova já é um rascunho. Pode colar um texto, fechar a janela e continuar de onde parou. Só é preciso escolher um arquivo ao salvar em disco.
 

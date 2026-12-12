@@ -1,6 +1,6 @@
 # Jot
 
-[Português do Brasil](README.pt-BR.md) · [Build and release guide](docs/BUILD.md)
+[Português do Brasil](README.pt-BR.md) · [Build and release guide](docs/BUILD.md) · [Roadmap](ROADMAP.md)
 
 Jot is a small Linux text editor for drafts, logs, and structured text. Paste something into a new tab, close the window, and pick up where you left off. Give it a filename only when you want to save it to disk.
 
