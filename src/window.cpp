@@ -181,6 +181,7 @@ void Window::buildUi() {
     QWidget::setTabOrder(query, replacement);
     auto *one = textButton("Substituir", "Substituir seleção e avançar  ·  Enter", 80);
     auto *all = textButton("Todas", "Substituir todas as ocorrências na aba", 68);
+    all->setObjectName("replaceAll");
     replaceRow->addWidget(one);
     replaceRow->addWidget(all);
     feedback = new QLabel;

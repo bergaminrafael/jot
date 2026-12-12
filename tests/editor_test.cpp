@@ -125,10 +125,19 @@ private slots:
         QTest::keyClicks(query, "a");
         QTest::keyClick(query, Qt::Key_Return);
         QCOMPARE(e->selectedText(), QString("a"));
+        QTest::keyClick(query, Qt::Key_Tab);
+        QCOMPARE(QApplication::focusWidget(), into);
         QTest::keyClicks(into, "teste");
         QTest::keyClick(into, Qt::Key_Return);
         QCOMPARE(e->text(), QString("teste a"));
         QCOMPARE(e->selectedText(), QString("a"));
+        into->setText("fruta");
+        auto *all = window.findChild<QToolButton *>("replaceAll");
+        QVERIFY(all);
+        QTest::mouseClick(all, Qt::LeftButton);
+        QCOMPARE(e->text(), QString("teste fruta"));
+        e->undo();
+        QCOMPARE(e->text(), QString("teste a"));
         QTest::keyClick(into, Qt::Key_Escape);
         QVERIFY(!query->isVisible());
     }
@@ -179,6 +188,8 @@ private slots:
         if (!dest.isEmpty()) QVERIFY(dialog->grab().save(dest + "/diff.png"));
         panes[0]->setFirstVisibleLine(10);
         QTRY_COMPARE(panes[1]->firstVisibleLine(), 10);
+        panes[1]->setFirstVisibleLine(20);
+        QTRY_COMPARE(panes[0]->firstVisibleLine(), 20);
         dialog->close();
     }
 
