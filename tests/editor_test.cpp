@@ -88,6 +88,27 @@ private slots:
         QCOMPARE(e.text(), QString("água"));
     }
 
+    void replacementLimits() {
+        Editor e({}, {});
+        QString error;
+        e.setText(QString(5000, 'a'));
+        e.setCursorPosition(0, 0);
+        QCOMPARE(e.search({"(a|b)+", true}, SearchAction::Next, error), 1);
+        QCOMPARE(e.selectedText().size(), 5000);
+        e.setText("prefixo ação — 🍎 fim");
+        e.setCursorPosition(0, 17);
+        const auto caret = e.SendScintilla(Editor::SCI_GETCURRENTPOS);
+        QCOMPARE(e.search({"ação"}, SearchAction::ReplaceAll, error, "açúcar"), 1);
+        QCOMPARE(e.text(), QString("prefixo açúcar — 🍎 fim"));
+        QCOMPARE(e.SendScintilla(Editor::SCI_GETCURRENTPOS), caret + 2);
+        e.undo();
+        QCOMPARE(e.text(), QString("prefixo ação — 🍎 fim"));
+        QCOMPARE(e.search({"🍎"}, SearchAction::ReplaceAll, error, "🍏"), 1);
+        QCOMPARE(e.text(), QString("prefixo ação — 🍏 fim"));
+        e.undo();
+        QCOMPARE(e.text(), QString("prefixo ação — 🍎 fim"));
+    }
+
     void replaceUi() {
         QTemporaryDir dir;
         Window window(dir.path());

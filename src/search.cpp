@@ -12,6 +12,11 @@ PCRE2_SPTR pcreBytes(const QByteArray &text) {
     return reinterpret_cast<PCRE2_SPTR>(text.constData());
 }
 
+bool tooComplex(int code) {
+    return code == PCRE2_ERROR_MATCHLIMIT || code == PCRE2_ERROR_DEPTHLIMIT || code == PCRE2_ERROR_HEAPLIMIT;
+}
+const auto complexExpression = QStringLiteral("Expressão complexa demais para este texto.");
+
 QString detail(int code) {
     PCRE2_UCHAR message[256];
     if (pcre2_get_error_message(code, message, sizeof message) < 0) return QString::number(code);
@@ -51,9 +56,12 @@ int Editor::search(const Search &options, SearchAction action, QString &error, c
     Handle<pcre2_match_context, pcre2_match_context_free> limits(
         pcre2_match_context_create(nullptr), pcre2_match_context_free);
     pcre2_set_match_limit(limits.get(), 1000000);
-    pcre2_set_depth_limit(limits.get(), 1000);
+    pcre2_set_depth_limit(limits.get(), 100000);
+    pcre2_set_heap_limit(limits.get(), 64 * 1024); // KiB
 
     const int start = SendScintilla(SCI_GETSELECTIONSTART), end = SendScintilla(SCI_GETSELECTIONEND);
+    const int caret = SendScintilla(SCI_GETCURRENTPOS);
+    const int firstLine = firstVisibleLine();
     const bool sameEmpty = start == end && start == emptyMatch && options.query == emptyPattern && options.regex;
     const bool single = SendScintilla(SCI_GETSELECTIONS) == 1;
     // Do not send any Scintilla messages while reading this pointer.
@@ -63,7 +71,8 @@ int Editor::search(const Search &options, SearchAction action, QString &error, c
         if (from > size) return false;
         // Jot only accepts UTF-8. All subsequent offsets are complete code points.
         const int rc = pcre2_match(re.get(), text, size, from, PCRE2_NO_UTF_CHECK, match.get(), limits.get());
-        if (rc < 0 && rc != PCRE2_ERROR_NOMATCH) error = "Falha na busca. " + detail(rc);
+        if (rc < 0 && rc != PCRE2_ERROR_NOMATCH)
+            error = tooComplex(rc) ? complexExpression : "Falha na busca. " + detail(rc);
         return rc >= 0;
     };
     auto advance = [&](int at) {
@@ -93,7 +102,7 @@ int Editor::search(const Search &options, SearchAction action, QString &error, c
                 break;
             }
             if (count != PCRE2_ERROR_NOMEMORY || capacity == maxOutput) {
-                error = count == PCRE2_ERROR_NOMEMORY ? "A substituição ultrapassa 64 MiB."
+                error = tooComplex(count) ? complexExpression : count == PCRE2_ERROR_NOMEMORY ? "A substituição ultrapassa 64 MiB."
                                                       : "Substituição inválida. " + detail(count);
                 return -1;
             }
@@ -104,13 +113,28 @@ int Editor::search(const Search &options, SearchAction action, QString &error, c
             error = "A substituição precisa gerar texto UTF-8 sem bytes nulos.";
             return -1;
         }
-        const int a = all ? 0 : start, b = all ? size : end;
-        if (QByteArrayView(reinterpret_cast<const char *>(text + a), b - a) != result)
-            replaceRange(a, b, result, false);
-        if (!all) {
-            SendScintilla(SCI_SETEMPTYSELECTION, a + int(result.size()));
-            emptyMatch = start == end ? a + result.size() : -1;
-            search(options, SearchAction::Next, error);
+        if (all) {
+            // Avoid replacing (and saving into undo) an unchanged prefix and
+            // suffix. Never split a UTF-8 character at the edit boundaries.
+            const int n = result.size();
+            const auto output = pcreBytes(result);
+            int first = 0, tail = 0;
+            while (first < qMin(size, n) && text[first] == output[first]) ++first;
+            if (first == n && size == n) return count;
+            while (first && first < n && (output[first] & 0xc0) == 0x80) --first;
+            while (tail < qMin(size, n) - first && text[size-1-tail] == output[n-1-tail]) ++tail;
+            while (tail && (output[n-tail] & 0xc0) == 0x80) --tail;
+            int cursor = caret >= size - tail ? caret + n - size : qMin(caret, n - tail);
+            while (cursor > 0 && cursor < n && (output[cursor] & 0xc0) == 0x80) --cursor;
+            replaceRange(first, size - tail, result.mid(first, n - first - tail), false);
+            SendScintilla(SCI_SETEMPTYSELECTION, cursor);
+            setFirstVisibleLine(firstLine);
+        } else {
+            if (QByteArrayView(reinterpret_cast<const char *>(text + start), end - start) != result)
+                replaceRange(start, end, result, false);
+            SendScintilla(SCI_SETEMPTYSELECTION, start + int(result.size()));
+            emptyMatch = start == end ? start + result.size() : -1;
+            if (search(options, SearchAction::Next, error) < 0) return -1;
         }
         return count;
     }
@@ -129,7 +153,7 @@ int Editor::search(const Search &options, SearchAction action, QString &error, c
             b = right;
             pos = left == right ? advance(right) : right;
         }
-    } else if (find(sameEmpty ? advance(end) : end) || (error.isEmpty() && end > 0 && find(0))) {
+    } else if (find(sameEmpty ? advance(end) : end) || (error.isEmpty() && (end > 0 || sameEmpty) && find(0))) {
         a = span[0];
         b = span[1];
     }
