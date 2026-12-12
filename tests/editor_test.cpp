@@ -153,7 +153,7 @@ private slots:
         auto result = compareText("um\ndois\ntrês\nquatro\n", "zero\num\nII\nIII\nquatro\nfim\n");
         QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
         QCOMPARE(result.changes, QVector<int>({0, 2, 5}));
-        QCOMPARE(result.changedRows, QVector<int>({0, 2, 3, 5}));
+        QCOMPARE(result.fullRows, QVector<int>({0, 5}));
         QCOMPARE(result.left.text, QByteArray("\num\ndois\ntrês\nquatro\n"));
         QCOMPARE(result.right.text, QByteArray("zero\num\nII\nIII\nquatro\nfim"));
         QCOMPARE(result.left.numbers, QVector<int>({0, 1, 2, 3, 4, 0}));
@@ -162,6 +162,26 @@ private slots:
         QCOMPARE(removed.left.text, QByteArray("a\nb"));
         QVERIFY(!compareText("a\n", "a").changes.isEmpty());
         QVERIFY(!compareText("a\r\n", "a\n").changes.isEmpty());
+    }
+
+    void inlineDiff() {
+        const auto d = compareText("á 123 e 🍎 fim\n", "á 143 e 🍏 fim\n");
+        QVERIFY(d.fullRows.isEmpty());
+        for (auto *side : {&d.left, &d.right}) {
+            QCOMPARE(side->highlights.size(), 2);
+            QCOMPARE(side->highlights[0].start, QByteArray("á 1").size());
+            QCOMPARE(side->highlights[0].length, 1);
+            QCOMPARE(side->highlights[1].start, QByteArray("á 123 e ").size());
+            QCOMPARE(side->highlights[1].length, 4);
+        }
+        const auto inserted = compareText("um fim", "um novo fim");
+        QVERIFY(inserted.left.highlights.isEmpty());
+        QCOMPARE(inserted.right.highlights.size(), 1);
+        auto span = inserted.right.highlights.first();
+        QCOMPARE(inserted.right.text.mid(span.start, span.length), QByteArray("novo "));
+        const auto large = compareText(QByteArray(50000, 'a') + "fim", QByteArray(50000, 'b') + "fim");
+        QCOMPARE(large.left.highlights.size(), 1);
+        QCOMPARE(large.left.highlights.first().length, 50000);
     }
 
     void compareUi() {
@@ -185,6 +205,12 @@ private slots:
         const auto panes = dialog->findChildren<QsciScintilla *>();
         QCOMPARE(panes.size(), 2);
         QVERIFY(panes[0]->isReadOnly() && panes[1]->isReadOnly());
+        const int digit = left.content.indexOf("69.90") + 1;
+        for (auto *pane : panes) {
+            QCOMPARE(pane->SendScintilla(Editor::SCI_INDICATORVALUEAT, 8, digit), 1);
+            QCOMPARE(pane->SendScintilla(Editor::SCI_INDICATORVALUEAT, 8, digit - 1), 0);
+            QCOMPARE(pane->SendScintilla(Editor::SCI_INDICATORVALUEAT, 8, digit + 1), 0);
+        }
         QTest::keyClick(dialog, Qt::Key_F7);
         QCOMPARE(status->text(), QString("Alteração 2 de 2"));
         auto dest = qEnvironmentVariable("JOT_SCREENSHOTS");

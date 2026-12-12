@@ -7,13 +7,18 @@
 class Editor;
 class QWidget;
 
+struct Highlight {
+    int start, length; // UTF-8 byte offsets in the aligned text
+};
+
 struct Side {
     QByteArray text;
+    QVector<Highlight> highlights;
     QVector<int> numbers; // 1-based source lines, zero for alignment gaps
 };
 struct Comparison {
     Side left, right;
-    QVector<int> changes, changedRows;
+    QVector<int> changes, fullRows;
     QString error;
 };
 

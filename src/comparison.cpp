@@ -37,17 +37,92 @@ struct Source {
     int line = 1;
     qsizetype offset = 0;
 
-    void append(bool gap = false) {
+    int append(bool gap = false) {
         if (!side.numbers.isEmpty()) side.text += '\n';
         side.numbers.append(gap ? 0 : line++);
-        if (gap) return;
+        const int start = side.text.size();
+        if (gap) return start;
         const auto lf = text.indexOf('\n', offset);
         auto end = lf < 0 ? text.size() : lf;
         if (lf >= 0 && end > offset && text[end-1] == '\r') --end;
         side.text.append(text.constData() + offset, end - offset);
         offset = lf < 0 ? text.size() : lf + 1;
+        return start;
     }
 };
+
+bool continuation(char byte) { return (byte & 0xc0) == 0x80; }
+
+struct Fragment {
+    Side &side;
+    int start;
+    QByteArrayView text;
+    QVector<int> offsets;
+
+    Fragment(Side &s, int at) : side(s), start(at), text(QByteArrayView(s.text).sliced(at)) {}
+
+    void trim(int prefix, int suffix) {
+        start += prefix;
+        text = text.sliced(prefix, text.size() - prefix - suffix);
+    }
+
+    void index() {
+        for (int i = 0; i < text.size(); ++i)
+            if (!continuation(text[i])) offsets.append(i);
+        offsets.append(text.size());
+    }
+
+    QByteArrayView character(int i) const {
+        return text.sliced(offsets[i], offsets[i + 1] - offsets[i]);
+    }
+
+    void mark(int from, int to) {
+        if (to > from) side.highlights.append({start + from, to - from});
+    }
+};
+
+// Strip the common edges first, then find equal islands between separate edits.
+// Limit the LCS table per pair and across the comparison so very long lines
+// still get a useful highlight without quadratic memory or CPU growth.
+void highlightPair(Fragment a, Fragment b, int &budget) {
+    const int n = a.text.size(), m = b.text.size();
+    int prefix = 0, suffix = 0;
+    while (prefix < qMin(n, m) && a.text[prefix] == b.text[prefix]) ++prefix;
+    while (prefix && prefix < n && continuation(a.text[prefix])) --prefix;
+    while (suffix < qMin(n, m) - prefix && a.text[n-1-suffix] == b.text[m-1-suffix]) ++suffix;
+    while (suffix && continuation(a.text[n-suffix])) --suffix;
+    a.trim(prefix, suffix);
+    b.trim(prefix, suffix);
+    const auto cost = (a.text.size() + 1) * (b.text.size() + 1);
+    if (a.text.isEmpty() || b.text.isEmpty() || cost > qMin(250000, budget)) {
+        a.mark(0, a.text.size());
+        b.mark(0, b.text.size());
+        return;
+    }
+    budget -= cost;
+    a.index();
+    b.index();
+    const int rows = a.offsets.size() - 1, cols = b.offsets.size() - 1;
+    QVector<int> lengths((rows + 1) * (cols + 1));
+    auto cell = [&](int i, int j) -> int & { return lengths[i * (cols + 1) + j]; };
+    for (int i = rows - 1; i >= 0; --i)
+        for (int j = cols - 1; j >= 0; --j)
+            cell(i, j) = a.character(i) == b.character(j)
+                           ? 1 + cell(i+1, j+1) : qMax(cell(i+1, j), cell(i, j+1));
+    int x = 0, y = 0, i = 0, j = 0;
+    while (i < rows && j < cols) {
+        if (a.character(i) == b.character(j)) {
+            a.mark(x, a.offsets[i]);
+            b.mark(y, b.offsets[j]);
+            x = a.offsets[++i];
+            y = b.offsets[++j];
+        } else if (cell(i+1, j) >= cell(i, j+1)) ++i;
+        else ++j;
+    }
+    a.mark(x, a.text.size());
+    b.mark(y, b.text.size());
+}
+
 }
 
 Comparison compareText(const QByteArray &left, const QByteArray &right) {
@@ -82,6 +157,7 @@ Comparison compareText(const QByteArray &left, const QByteArray &right) {
     }
 
     Source l{left, result.left}, r{right, result.right};
+    int budget = 8000000;
     while (diff.canReadLine()) {
         const auto range = diff.readLine().trimmed().split(' ');
         if (range.size() != 4) {
@@ -98,9 +174,13 @@ Comparison compareText(const QByteArray &left, const QByteArray &right) {
         while (l.line < first) { l.append(); r.append(); }
         result.changes << result.left.numbers.size();
         for (int i = 0; i < qMax(oldCount, newCount); ++i) {
-            result.changedRows << result.left.numbers.size();
-            l.append(i >= oldCount);
-            r.append(i >= newCount);
+            const int row = result.left.numbers.size();
+            Fragment a(result.left, l.append(i >= oldCount));
+            Fragment b(result.right, r.append(i >= newCount));
+            if (i >= oldCount || i >= newCount || a.text == b.text)
+                result.fullRows << row; // Whole line added, removed, or only its ending changed.
+            else
+                highlightPair(std::move(a), std::move(b), budget);
         }
     }
     while (l.offset < left.size()) { l.append(); r.append(); }
@@ -108,7 +188,7 @@ Comparison compareText(const QByteArray &left, const QByteArray &right) {
 }
 
 namespace {
-void fill(Editor *pane, const Side &side, const QVector<int> &changes, const QColor &color) {
+void fill(Editor *pane, const Side &side, const QVector<int> &changes, const QColor &color, const QColor &highlight) {
     pane->setReadOnly(false);
     pane->setText(QString::fromUtf8(side.text));
     pane->setReadOnly(true);
@@ -131,6 +211,15 @@ void fill(Editor *pane, const Side &side, const QVector<int> &changes, const QCo
     }
     for (int row : changes)
         if (side.numbers[row]) pane->markerAdd(row, 1);
+    constexpr int indicator = 8;
+    pane->SendScintilla(Editor::SCI_INDICSETSTYLE, indicator, Editor::INDIC_STRAIGHTBOX);
+    pane->SendScintilla(Editor::SCI_INDICSETFORE, indicator, highlight);
+    pane->SendScintilla(Editor::SCI_INDICSETUNDER, indicator, 1);
+    pane->SendScintilla(Editor::SCI_INDICSETALPHA, indicator, 92);
+    pane->SendScintilla(Editor::SCI_INDICSETOUTLINEALPHA, indicator, 145);
+    pane->SendScintilla(Editor::SCI_SETINDICATORCURRENT, indicator);
+    for (auto span : side.highlights)
+        pane->SendScintilla(Editor::SCI_INDICATORFILLRANGE, span.start, span.length);
     pane->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     pane->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
 }
@@ -196,8 +285,8 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
             status->setText(result.error);
             return;
         }
-        fill(a, result.left, result.changedRows, QColor("#492b33"));
-        fill(b, result.right, result.changedRows, QColor("#203f35"));
+        fill(a, result.left, result.fullRows, QColor("#492b33"), QColor("#ff6578"));
+        fill(b, result.right, result.fullRows, QColor("#203f35"), QColor("#54df98"));
         for (auto *pane : {a, b}) {
             auto *other = pane == a ? b : a;
             QObject::connect(pane, &Editor::SCN_UPDATEUI, other, [pane, other](int changed) {
