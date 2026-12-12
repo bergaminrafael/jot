@@ -320,12 +320,13 @@ private:
 
 class Writer {
 public:
-    Writer(const QByteArray &s, bool h, const std::vector<Node> &n) : src(s), html(h), nodes(n)
+    Writer(const QByteArray &s, bool h, const std::vector<Node> &n, int spaces) : src(s), html(h), nodes(n)
     {
         const qsizetype nl = src.indexOf('\n'), cr = src.indexOf('\r');
         if (cr >= 0 && (nl < 0 || cr < nl))
             eol = cr + 1 < src.size() && src[cr + 1] == '\n' ? "\r\n" : "\r";
-        detectIndent();
+        if (spaces) indent = QByteArray(spaces, ' ');
+        else detectIndent();
     }
 
     bool formattable(const Node &node) const
@@ -419,13 +420,13 @@ QByteArray withoutSpace(const QByteArray &bytes)
 }
 }  // namespace
 
-bool formatMarkup(const QByteArray &source, bool html, QByteArray &result, QString &error)
+bool formatMarkup(const QByteArray &source, bool html, QByteArray &result, QString &error, int spaces)
 {
     error.clear();
     Parser parser(source, html);
     if (!parser.parse(error))
         return false;
-    QByteArray formatted = Writer(source, html, parser.nodes).run();
+    QByteArray formatted = Writer(source, html, parser.nodes, spaces).run();
     if (formatted.size() > MaxOutput) {
         error = "A indentação excederia 32 MiB. Formate uma seleção menor.";
         return false;

@@ -6,6 +6,9 @@
 #include "style.h"
 #include "window.h"
 
+#include <QClipboard>
+#include <QMenu>
+#include <QSplitter>
 #include <QLineEdit>
 #include <QListView>
 #include <QFileSystemModel>
@@ -391,6 +394,139 @@ private slots:
         QCOMPARE(editor.data(), QByteArray("incompleto {"));
     }
 
+    void copyLine() {
+        TabState state;
+        state.content = "olá\r\n  maçã 🍎\r\nfim";
+        Editor editor(state, {});
+        editor.setCursorPosition(1, 4);
+        QTest::keyClick(&editor, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(qApp->clipboard()->text(), QString("  maçã 🍎\r\n"));
+        QVERIFY(!editor.hasSelectedText());
+        int line, column;
+        editor.getCursorPosition(&line, &column);
+        QCOMPARE(line, 1);
+        QCOMPARE(column, 4);
+        editor.setSelection(1, 2, 1, 6);
+        QTest::keyClick(&editor, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(qApp->clipboard()->text(), QString("maçã"));
+        editor.setCursorPosition(2, 2);
+        QTest::keyClick(&editor, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(qApp->clipboard()->text(), QString("fim\r\n"));
+        QVERIFY(!editor.dirty);
+    }
+
+    void goToLine() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *e = window.current();
+        e->setText("um\ndois\ntrês");
+        e->setCursorPosition(1, 2);
+        auto *input = window.findChild<QLineEdit *>("lineNumber");
+        QTest::keyClick(e, Qt::Key_G, Qt::ControlModifier);
+        QVERIFY(input->isVisible());
+        QCOMPARE(input->selectedText(), QString("2"));
+        QTest::keyClicks(input, "4");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(input->isVisible());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(!input->isVisible());
+        QCOMPARE(e->SendScintilla(Editor::SCI_GETCURRENTPOS), 5);
+        QTest::keyClick(e, Qt::Key_G, Qt::ControlModifier);
+        QTest::keyClicks(input, "3");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(!input->isVisible());
+        QCOMPARE(e->SendScintilla(Editor::SCI_GETCURRENTPOS), 8);
+        QVERIFY(e->hasFocus());
+    }
+
+    void indentation() {
+        Editor editor({}, {});
+        editor.setLanguage("Python");
+        QCOMPARE(editor.indentationWidth(), 4);
+        editor.setSpaces(2);
+        QTest::keyClick(&editor, Qt::Key_Tab);
+        QCOMPARE(editor.data(), QByteArray("  "));
+        editor.setSpaces(4);
+        editor.setText("<a><b/></a>");
+        QString error;
+        QVERIFY(editor.format("XML", false, error));
+        QCOMPARE(editor.data(), QByteArray("<a>\n    <b/>\n</a>"));
+        editor.setText("[1]");
+        QVERIFY(editor.format("JSON", false, error));
+        QCOMPARE(editor.data(), QByteArray("[\n    1\n]"));
+        editor.setSpaces(2);
+        QCOMPARE(editor.data(), QByteArray("[\n    1\n]"));
+        QVERIFY(editor.format("JSON", false, error));
+        QCOMPARE(editor.data(), QByteArray("[\n  1\n]"));
+    }
+
+    void sidebarState() {
+        QTemporaryDir dir;
+        const auto a = dir.filePath("a.txt"), b = dir.filePath("b.txt");
+        for (const auto &path : {a, b}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        int width;
+        {
+            Window window(dir.path());
+            QVERIFY(window.start());
+            window.show();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
+            window.open({a});
+            auto *sidebar = window.findChild<QWidget *>("sidebar");
+            QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+            QVERIFY(sidebar->isVisible());
+            auto *splitter = window.findChild<QSplitter *>();
+            auto *handle = splitter->handle(1);
+            QCoreApplication::processEvents();
+            const auto point = handle->rect().center();
+            const auto target = point + QPoint(72, 0);
+            QTest::mousePress(handle, Qt::LeftButton, {}, point);
+            QMouseEvent drag(QEvent::MouseMove, target, handle->mapToGlobal(target),
+                             Qt::NoButton, Qt::LeftButton, {});
+            QApplication::sendEvent(handle, &drag);
+            QTest::mouseRelease(handle, Qt::LeftButton, {}, point);
+            width = sidebar->width();
+            QVERIFY(width > 270);
+            auto *button = window.findChild<QToolButton *>("indent");
+            button->menu()->actions().last()->trigger();
+            QCOMPARE(window.current()->indentationWidth(), 4);
+            window.open({b});
+            QCOMPARE(window.current()->indentationWidth(), 2);
+            QVERIFY(sidebar->isVisible());
+            QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+            QVERIFY(!sidebar->isVisible());
+            QVERIFY(window.close());
+        }
+        Window restored(dir.path());
+        QVERIFY(restored.start());
+        restored.show();
+        QVERIFY(QTest::qWaitForWindowActive(&restored));
+        auto *sidebar = restored.findChild<QWidget *>("sidebar");
+        QCOMPARE(restored.current()->tab.path, b);
+        QVERIFY(!sidebar->isVisible());
+        QTest::keyClick(restored.current(), Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(restored.current()->tab.path, a);
+        QVERIFY(sidebar->isVisible());
+        QCOMPARE(sidebar->width(), width);
+        QCOMPARE(restored.current()->indentationWidth(), 4);
+        QTest::keyClick(restored.current(), Qt::Key_B, Qt::ControlModifier);
+        restored.open({b});
+        QTest::keyClick(restored.current(), Qt::Key_B, Qt::ControlModifier);
+        QVERIFY(sidebar->isVisible());
+        QTest::keyClick(restored.current(), Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(restored.current()->tab.path, a);
+        QVERIFY(!sidebar->isVisible());
+        QTest::keyClick(restored.current(), Qt::Key_B, Qt::ControlModifier);
+        QTest::keyClick(restored.current(), Qt::Key_W, Qt::ControlModifier);
+        QVERIFY(restored.current()->tab.path.isEmpty());
+        QVERIFY(!sidebar->isVisible());
+    }
+
     void folder() {
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkdir("sub"));
@@ -550,6 +686,8 @@ private slots:
         QTest::keyClick(window.current(), Qt::Key_H, Qt::ControlModifier);
         window.findChild<QLineEdit *>("query")->setText("produto");
         capture("replace");
+        QTest::keyClick(window.current(), Qt::Key_G, Qt::ControlModifier);
+        capture("goto");
     }
 };
 

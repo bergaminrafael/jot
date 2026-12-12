@@ -116,6 +116,10 @@ void Editor::keyPressEvent(QKeyEvent *event) {
         SendScintilla(SCI_SETEMPTYSELECTION, SendScintilla(SCI_GETCURRENTPOS));
         return;
     }
+    if (mods == Qt::ControlModifier && key == Qt::Key_C && SendScintilla(SCI_GETSELECTIONEMPTY)) {
+        SendScintilla(SCI_COPYALLOWLINE);
+        return;
+    }
     if (mods == Qt::ControlModifier && key == Qt::Key_D) {
         selectNext();
         return;

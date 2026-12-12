@@ -81,7 +81,6 @@ Editor::Editor(TabState state, const Session &settings, QWidget *parent)
     setMarginType(0, NumberMargin);
     setMarginLineNumbers(0, true);
     setIndentationsUseTabs(false);
-    setTabWidth(4);
     setAutoIndent(true);
     setCaretWidth(2);
     setCaretForegroundColor(accent);
@@ -181,7 +180,15 @@ void Editor::setLanguage(QString language) {
         setLexer(lex);
         break;
     }
+    setSpaces(tab.indent);
     setSize(sizePx);
+}
+
+void Editor::setSpaces(int width) {
+    tab.indent = width;
+    if (!width) width = tab.language == "Python" || tab.language == "C++" || tab.language == "SQL" ? 4 : 2;
+    setTabWidth(width);
+    setIndentationWidth(width);
 }
 
 void Editor::setSize(int pixels) {
@@ -276,7 +283,7 @@ bool Editor::format(QString language, bool compact, QString &error) {
     }
     if (language == "XML" || language == "HTML") {
         QByteArray result;
-        if (!formatMarkup(input, language == "HTML", result, error)) return false;
+        if (!formatMarkup(input, language == "HTML", result, error, indentationWidth())) return false;
         if (result != input) replaceRange(start, end, result, selected);
         return true;
     }
@@ -292,12 +299,13 @@ bool Editor::format(QString language, bool compact, QString &error) {
     out.reserve(input.size());
     const QByteArray newline = eolMode() == EolWindows ? "\r\n" : "\n";
     int depth = 0;
+    const int spaces = indentationWidth();
     bool quoted = false, escaped = false;
     char previous = 0;
     auto indent = [&] {
         if (!compact) {
             out += newline;
-            out += QByteArray(depth * 2, ' ');
+            out += QByteArray(depth * spaces, ' ');
         }
     };
     for (char c : input) {

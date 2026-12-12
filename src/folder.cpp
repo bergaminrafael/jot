@@ -25,7 +25,8 @@ public:
 
 Folder::Folder(QWidget *parent) : QWidget(parent) {
     setObjectName("sidebar");
-    setFixedWidth(220);
+    setMinimumWidth(160);
+    setMaximumWidth(2000);
     auto *rail = new QVBoxLayout(this);
     rail->setContentsMargins(8, 7, 8, 8);
     rail->setSpacing(5);
@@ -34,10 +35,12 @@ Folder::Folder(QWidget *parent) : QWidget(parent) {
     title->setObjectName("directory");
     title->setText("Escolher pasta…");
     title->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    title->setFixedWidth(166);
+    title->setMinimumWidth(0);
+    title->setMaximumWidth(QWIDGETSIZE_MAX);
+    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     up = Style::button("up", "Pasta superior  ·  Backspace");
     up->setEnabled(false);
-    bar->addWidget(title);
+    bar->addWidget(title, 1);
     bar->addWidget(up);
     rail->addLayout(bar);
 
@@ -87,13 +90,24 @@ void Folder::showEvent(QShowEvent *event) {
     browse(directory);
 }
 
+void Folder::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    updateTitle();
+}
+
+void Folder::updateTitle() {
+    if (directory.isEmpty()) return;
+    const QDir dir(directory);
+    const auto name = dir.isRoot() ? directory : dir.dirName();
+    title->setText(title->fontMetrics().elidedText(name, Qt::ElideMiddle, title->width() - 40).replace("&", "&&"));
+}
+
 void Folder::browse(const QString &path) {
     if (path.isEmpty()) return;
     directory = path;
     const QDir dir(path);
     up->setEnabled(!dir.isRoot());
-    const auto name = dir.isRoot() ? path : dir.dirName();
-    title->setText(title->fontMetrics().elidedText(name, Qt::ElideMiddle, 125).replace("&", "&&"));
+    updateTitle();
     title->setToolTip(path + "\nEscolher pasta…");
     if (!dir.exists()) {
         view->setModel(nullptr);

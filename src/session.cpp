@@ -104,6 +104,7 @@ bool SessionStore::load(Session &session, QString &error)
     result.nextNumber = root["nextNumber"].toInt();
     result.fontSize = root["fontSize"].toInt();
     result.sidebar = root["sidebar"].toBool();
+    result.sidebarWidth = qBound(160, root["sidebarWidth"].toInt(220), 2000);
     result.wrap = root["wrap"].toBool();
     QHash<QString, Snapshot> loaded;
     for (const auto value : root["tabs"].toArray()) {
@@ -117,6 +118,9 @@ bool SessionStore::load(Session &session, QString &error)
         t.title = obj["title"].toString();
         t.language = obj["language"].toString();
         t.modified = obj["modified"].toBool();
+        t.sidebar = obj["sidebar"].toBool(result.sidebar);
+        const int indent = obj["indent"].toInt();
+        if (indent == 2 || indent == 4) t.indent = indent;
         t.bom = obj["bom"].toBool();
         t.cursor = obj["cursor"].toInt(-1);
         t.anchor = obj["anchor"].toInt(-1);
@@ -171,6 +175,7 @@ bool SessionStore::save(const Session &session, QString &error)
     });
     for (const auto &t : session.tabs) {
         QJsonObject obj{{"id", t.id}, {"path", t.path}, {"title", t.title},
+                        {"sidebar", t.sidebar}, {"indent", t.indent},
                         {"language", t.language}, {"modified", t.modified}, {"bom", t.bom},
                         {"diskHash", QString::fromLatin1(t.diskHash.toHex())},
                         {"cursor", t.cursor}, {"anchor", t.anchor},
@@ -205,7 +210,7 @@ bool SessionStore::save(const Session &session, QString &error)
     // Publish the index last. Until commit, every old snapshot is still usable.
     const QJsonObject root{{"version", 1}, {"tabs", tabs}, {"active", session.active},
                            {"nextNumber", session.nextNumber}, {"fontSize", session.fontSize},
-                           {"sidebar", session.sidebar}, {"wrap", session.wrap}};
+                           {"sidebarWidth", session.sidebarWidth}, {"sidebar", session.sidebar}, {"wrap", session.wrap}};
     if (!writeFile(directory + "/session.json", QJsonDocument(root).toJson(QJsonDocument::Compact), error))
         return false;
 

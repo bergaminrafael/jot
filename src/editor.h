@@ -24,6 +24,7 @@ public:
     void setLanguage(QString language);
     void setSize(int pixels);
     void setWrap(bool wrap);
+    void setSpaces(int width);
     void selectNext();
     bool format(QString language, bool compact, QString &error);
     bool transformLines(LineOp op, QString &error);

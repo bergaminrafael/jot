@@ -16,6 +16,7 @@
 #include <QMimeData>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QSplitter>
 #include <QTabBar>
 #include <QToolButton>
 #include <QUuid>
@@ -125,13 +126,21 @@ void Window::buildUi() {
     top->addWidget(quit);
     outer->addWidget(header);
 
-    auto *body = new QWidget;
-    auto *center = row(body);
+    body = new QSplitter(Qt::Horizontal);
+    body->setChildrenCollapsible(false);
+    body->setHandleWidth(3);
+    connect(body, &QSplitter::splitterMoved, this, [this](int width, int) {
+        settings.sidebarWidth = width;
+        schedule();
+    });
     side = new Folder;
     connect(side, &Folder::openFile, this, [this](const QString &path) { open({path}); });
     side->hide();
-    center->addWidget(side);
-    auto *column = new QVBoxLayout;
+    body->addWidget(side);
+    auto *workspace = new QWidget;
+    workspace->setMinimumWidth(320);
+    auto *column = new QVBoxLayout(workspace);
+    column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
     findBar = new QWidget;
     findBar->setObjectName("findBar");
@@ -191,10 +200,56 @@ void Window::buildUi() {
     fields->addWidget(feedback);
     column->addWidget(findBar);
     findBar->hide();
+    goBar = new QWidget;
+    goBar->setObjectName("goBar");
+    goBar->setFixedHeight(44);
+    auto *goRow = row(goBar, 12, 8);
+    auto *prompt = new QLabel("Ir para linha");
+    lineNumber = new QLineEdit;
+    lineNumber->setObjectName("lineNumber");
+    lineNumber->setAccessibleName(prompt->text());
+    lineNumber->setMaximumWidth(96);
+    lineNumber->setMaxLength(9);
+    lineNumber->setInputMethodHints(Qt::ImhDigitsOnly);
+    lineRange = new QLabel;
+    lineRange->setObjectName("lineRange");
+    auto *go = textButton("Ir  ↵", "Ir para a linha  ·  Enter", 50);
+    go->setObjectName("jump");
+    auto *cancel = Style::button("close", "Cancelar  ·  Esc");
+    goRow->addWidget(prompt);
+    goRow->addWidget(lineNumber);
+    goRow->addWidget(lineRange);
+    goRow->addStretch();
+    goRow->addWidget(go);
+    goRow->addWidget(cancel);
+    column->addWidget(goBar);
+    goBar->hide();
+    auto dismiss = [this] {
+        goBar->hide();
+        current()->setFocus();
+    };
+    auto jump = [this, dismiss] {
+        const int line = lineNumber->text().toInt();
+        if (line < 1 || line > current()->lines()) {
+            lineNumber->setStyleSheet("border:1px solid #ed7f82");
+            lineNumber->setFocus();
+            lineNumber->selectAll();
+            return;
+        }
+        dismiss();
+        current()->setCursorPosition(line - 1, 0);
+        current()->SendScintilla(Editor::SCI_VERTICALCENTRECARET);
+    };
+    connect(lineNumber, &QLineEdit::textChanged, this, [this] { lineNumber->setStyleSheet({}); });
+    connect(lineNumber, &QLineEdit::returnPressed, this, jump);
+    connect(go, &QToolButton::clicked, this, jump);
+    connect(cancel, &QToolButton::clicked, this, dismiss);
     stack = new QStackedWidget;
     column->addSpacing(10);
     column->addWidget(stack, 1);
-    center->addLayout(column, 1);
+    body->addWidget(workspace);
+    body->setStretchFactor(0, 0);
+    body->setStretchFactor(1, 1);
     outer->addWidget(body, 1);
 
     auto *footer = new QWidget;
@@ -210,13 +265,34 @@ void Window::buildUi() {
     wrap = Style::button("wrap", "Quebra visual de linha  ·  Alt+Z");
     wrap->setFixedSize(30, 25);
     wrap->setCheckable(true);
-    language = new QToolButton;
-    language->setCursor(Qt::PointingHandCursor);
-    language->setToolTip("Realce de sintaxe");
-    language->setIcon(Style::icon("down"));
-    language->setLayoutDirection(Qt::RightToLeft);
-    language->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    language->setFocusPolicy(Qt::NoFocus);
+    auto selector = [](QString tip) {
+        auto *button = new QToolButton;
+        button->setCursor(Qt::PointingHandCursor);
+        button->setToolTip(tip);
+        button->setAccessibleName(tip);
+        button->setIcon(Style::icon("down"));
+        button->setLayoutDirection(Qt::RightToLeft);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setFocusPolicy(Qt::NoFocus);
+        return button;
+    };
+    language = selector("Realce de sintaxe");
+    indent = selector("Indentação da aba");
+    indent->setObjectName("indent");
+    auto *spaces = new QMenu(indent);
+    for (int width : {2, 4}) {
+        auto *action = spaces->addAction(QString("%1 espaços").arg(width), this, [this, width] {
+            current()->setSpaces(width);
+            updateStatus();
+            schedule();
+        });
+        action->setCheckable(true);
+        connect(spaces, &QMenu::aboutToShow, this, [this, action, width] {
+            action->setChecked(current()->indentationWidth() == width);
+        });
+    }
+    indent->setMenu(spaces);
+    indent->setPopupMode(QToolButton::InstantPopup);
     bottom->addWidget(indicator);
     bottom->addWidget(status);
     bottom->addStretch();
@@ -224,6 +300,7 @@ void Window::buildUi() {
     bottom->addSpacing(5);
     bottom->addWidget(divider());
     bottom->addSpacing(5);
+    bottom->addWidget(indent);
     bottom->addWidget(encoding);
     bottom->addWidget(wrap);
     bottom->addWidget(divider());
@@ -253,6 +330,8 @@ void Window::buildUi() {
     connect(toggleSide, &QToolButton::toggled, this, [this](bool visible) {
         side->setVisible(visible);
         settings.sidebar = visible;
+        if (current()) current()->tab.sidebar = visible;
+        if (visible) body->setSizes({settings.sidebarWidth, qMax(1, body->width() - settings.sidebarWidth - body->handleWidth())});
         schedule();
     });
     connect(wrap, &QToolButton::toggled, this, [this](bool checked) {
@@ -310,14 +389,7 @@ void Window::commands(QMenu *menu) {
         }
         if (compare->isEmpty()) compare->addAction("Abra mais uma aba para comparar")->setEnabled(false);
     });
-    command("Ir para linha…", "Ctrl+G", [this] {
-        auto *editor = current();
-        int row, col;
-        editor->getCursorPosition(&row, &col);
-        bool ok;
-        const auto line = QInputDialog::getInt(this, "Ir para linha", "Linha", row + 1, 1, editor->lines(), 1, &ok);
-        if (ok) editor->setCursorPosition(line - 1, 0);
-    });
+    command("Ir para linha…", "Ctrl+G", &Window::goToLine);
     auto format = [this](QString language = {}, bool compact = false) {
         QString error;
         if (!current()->format(language, compact, error)) {
@@ -379,7 +451,6 @@ bool Window::start(const QStringList &paths) {
         QMessageBox::critical(this, "Jot", error + "\nA sessão anterior será preservada.");
         return false;
     }
-    toggleSide->setChecked(settings.sidebar);
     wrap->setChecked(settings.wrap);
     settings.fontSize = qBound(10, settings.fontSize, 32);
     const int active = settings.active;
@@ -412,6 +483,7 @@ void Window::open(const QStringList &paths) {
         state.id = uid();
         state.title = file.fileName();
         state.path = file.absoluteFilePath();
+        state.sidebar = toggleSide->isChecked();
         QString error;
         if (loadDisk(state, error)) addTab(std::move(state));
         else QMessageBox::warning(this, "Falha ao abrir", path + "\n" + error);
@@ -460,8 +532,11 @@ void Window::activate(int i) {
     QSignalBlocker block(tabs);
     tabs->setCurrentIndex(i);
     stack->setCurrentIndex(i);
+    goBar->hide();
     feedback->hide();
+    if (!current()->tab.sidebar) toggleSide->setChecked(false);
     side->follow(current()->tab.path);
+    toggleSide->setChecked(current()->tab.sidebar);
     current()->setFocus();
     updateStatus();
     schedule();
@@ -501,6 +576,7 @@ void Window::updateStatus() {
     encoding->setText(QString("UTF-8%1    %2").arg(e->tab.bom ? " BOM" : "",
                       e->eolMode() == Editor::EolWindows ? "CRLF" : "LF"));
     language->setText(e->tab.language);
+    indent->setText(QString("%1 espaços").arg(e->indentationWidth()));
 }
 
 void Window::schedule() {
@@ -554,12 +630,17 @@ void Window::closeTab(int i) {
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
         if (answer != QMessageBox::Discard && (answer != QMessageBox::Save || !save(false))) return;
     }
+    const bool closingActive = current() == e;
     QSignalBlocker block(tabs);
     tabs->removeTab(i);
     stack->removeWidget(e);
     e->deleteLater();
     if (!stack->count()) newDraft();
-    else activate(tabs->currentIndex());
+    else {
+        auto &next = at(tabs->currentIndex())->tab;
+        if (closingActive && next.path.isEmpty()) next.sidebar = false;
+        activate(tabs->currentIndex());
+    }
     checkpoint();
 }
 
@@ -631,7 +712,20 @@ void Window::zoom(int change) {
     schedule();
 }
 
+void Window::goToLine() {
+    findBar->hide();
+    const auto line = current()->SendScintilla(Editor::SCI_LINEFROMPOSITION,
+                                               current()->SendScintilla(Editor::SCI_GETCURRENTPOS));
+    lineRange->setText(QString("1 – %1").arg(current()->lines()));
+    lineNumber->setText(QString::number(line + 1));
+    lineNumber->setStyleSheet({});
+    goBar->show();
+    lineNumber->setFocus();
+    lineNumber->selectAll();
+}
+
 void Window::toggleSearch(bool visible, bool replace) {
+    goBar->hide();
     feedback->hide();
     if (visible) expand->setChecked(replace);
     findBar->setVisible(visible);
@@ -661,7 +755,7 @@ void Window::search(SearchAction action) {
     feedback->setStyleSheet(count < 0 ? "color:#ff9292" : "color:#b2c1d7");
     feedback->setText(message);
     feedback->setVisible(!message.isEmpty());
-    if (!message.isEmpty()) findBar->show();
+    if (!message.isEmpty()) { goBar->hide(); findBar->show(); }
 }
 
 void Window::maximize() {
@@ -669,7 +763,7 @@ void Window::maximize() {
 }
 
 bool Window::eventFilter(QObject *object, QEvent *event) {
-    if (event->type() == QEvent::KeyPress && findBar->isVisible() &&
+    if (event->type() == QEvent::KeyPress && (goBar->isVisible() || findBar->isVisible()) &&
         static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape && isActiveWindow()) {
         toggleSearch(false);
         return true;

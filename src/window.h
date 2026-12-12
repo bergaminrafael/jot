@@ -13,6 +13,7 @@ class QLineEdit;
 class QToolButton;
 class Folder;
 class QStackedWidget;
+class QSplitter;
 class QMenu;
 
 class Window final : public QWidget {
@@ -40,9 +41,12 @@ private:
     QTabBar *tabs;
     QStackedWidget *stack;
     Folder *side;
-    QToolButton *toggleSide, *wrap, *language;
+    QSplitter *body;
+    QToolButton *toggleSide, *wrap, *language, *indent;
     QLabel *indicator, *status, *position, *encoding;
-    QWidget *header, *findBar;
+    QWidget *header, *findBar, *goBar;
+    QLineEdit *lineNumber;
+    QLabel *lineRange;
     QLineEdit *query, *replacement;
     QToolButton *matchCase, *regex, *expand;
     QLabel *feedback;
@@ -60,6 +64,7 @@ private:
     void refreshTab(int index);
     void updateStatus();
     void schedule();
+    void goToLine();
     void toggleSearch(bool visible, bool replace = false);
     void search(SearchAction action);
     void zoom(int change);

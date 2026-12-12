@@ -11,4 +11,4 @@
 // the presence of a final newline follow the source. Unsupported or malformed
 // input (omitted end tags, unclosed constructs, <div/> in HTML...) is rejected
 // with a message in Portuguese, leaving result untouched. Nothing is fetched.
-bool formatMarkup(const QByteArray &source, bool html, QByteArray &result, QString &error);
+bool formatMarkup(const QByteArray &source, bool html, QByteArray &result, QString &error, int spaces = 0);

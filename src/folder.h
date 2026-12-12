@@ -21,5 +21,7 @@ private:
 
     void browse(const QString &path);
     void selectActive();
+    void updateTitle();
+    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
 };
