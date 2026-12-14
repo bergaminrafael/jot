@@ -8,7 +8,7 @@ Editor de texto pessoal para Linux. Uma aba nova já é um rascunho. Pode colar 
 
 ## Instalar e atualizar
 
-A partir da primeira [release estável](https://github.com/bergaminrafael/jot/releases), use o comando abaixo no Linux x86_64. A interface é em português brasileiro.
+No **Linux x86_64**, use o comando abaixo para instalar a [versão estável mais recente](https://github.com/bergaminrafael/jot/releases/latest). A interface é em português brasileiro.
 
 ```bash
 curl -fsSL https://github.com/bergaminrafael/jot/releases/latest/download/install.sh | bash
@@ -24,7 +24,7 @@ less install.sh
 bash install.sh --version v0.1.0
 ```
 
-Para instalar **antes da primeira release**, baixe o artefato `jot-linux-x86_64` de uma execução confiável do GitHub Actions, extraia o ZIP e execute `bash install.sh --local` dentro da pasta extraída.
+Para testar uma compilação do **GitHub Actions**, baixe o artefato `jot-linux-x86_64` de uma execução confiável, extraia o ZIP e execute `bash install.sh --local` dentro da pasta extraída.
 
 Para remover o app, execute `bash install.sh --uninstall`. A sessão e os rascunhos ficam preservados.
 

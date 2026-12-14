@@ -2,7 +2,7 @@
 
 O Jot é um editor de texto leve para Linux. A prioridade é abrir arquivos grandes, trabalhar com texto e dados e retomar rascunhos sem precisar salvar cada um em disco.
 
-**Agora** vamos concluir a 0.1.0 com foco em confiabilidade. **O primeiro passo da 0.2.0 é a paleta de comandos.** Assim que ela estiver funcional, já podemos experimentar o Jot no uso diário e decidir quais ações precisam continuar nos menus.
+A [versão 0.1.0](https://github.com/bergaminrafael/jot/releases/tag/v0.1.0) já está disponível para Linux x86_64. **O primeiro passo da 0.2.0 é a paleta de comandos.** Assim que ela estiver funcional, já podemos experimentar o Jot no uso diário e decidir quais ações precisam continuar nos menus.
 
 Os itens marcados já foram verificados. Os atalhos dos recursos futuros são propostas. Para consultar o que já funciona, veja o [guia de uso](README.pt-BR.md).
 
@@ -15,7 +15,7 @@ Os itens marcados já foram verificados. Os atalhos dos recursos futuros são pr
 - [x] Revisar falhas e casos extremos ao abrir, salvar, fechar e recuperar abas. Cobrir interrupções durante a gravação da sessão.
 - [x] Avisar quando um arquivo aberto mudar ou desaparecer no disco. Permitir recarregar ou manter o texto local sem descartar edições silenciosamente.
 - [x] Revisar desempenho e consumo de memória com arquivos grandes, linhas longas e várias abas modificadas.
-- [ ] Publicar o repositório no GitHub, validar o fluxo de build e publicar a versão `v0.1.0`. Testar a instalação por `curl | bash` a partir da release pública.
+- [x] Publicar o repositório no GitHub, validar o [fluxo de publicação](https://github.com/bergaminrafael/jot/actions/runs/49386633252) e testar a instalação da versão `v0.1.0` por `curl | bash` a partir da release pública.
 
 O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir os testes e gerar os pacotes.
 
@@ -64,7 +64,7 @@ O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir 
 
 ## Teste em outro ambiente · sem versão definida
 
-- [ ] **Restaurar a janela entre sessões**. Ao publicar o repositório, abrir uma issue com a etiqueta `need help` para testar em outro ambiente, de preferência X11 e um compositor Wayland diferente do Niri. Verificar tamanho, estado maximizado e posição após fechar e reabrir, inclusive ao desconectar um monitor. Registrar ambiente, versão do Qt e resultado. O [posicionamento no Wayland](https://doc.qt.io/qt-6/application-windows.html#wayland-peculiarities) depende do compositor. Este trabalho fica fora da 0.1.0.
+- [ ] **[Testar a restauração da janela entre sessões](https://github.com/bergaminrafael/jot/issues/1)** em X11 e em um compositor Wayland diferente do Niri. Verificar tamanho, estado maximizado e posição após fechar e reabrir, inclusive ao desconectar um monitor. Registrar ambiente, versão do Qt e resultado. O [posicionamento no Wayland](https://doc.qt.io/qt-6/application-windows.html#wayland-peculiarities) depende do compositor. Este trabalho fica fora da 0.1.0.
 
 ## Limites do projeto
 

@@ -10,7 +10,7 @@ The interface is in Brazilian Portuguese. Jot uses Qt 6 and a patched QScintilla
 
 ## Install or update
 
-After the first stable [release](https://github.com/bergaminrafael/jot/releases), run the following command on **Linux x86_64**.
+On **Linux x86_64**, run this command to install the [latest stable release](https://github.com/bergaminrafael/jot/releases/latest).
 
 ```bash
 curl -fsSL https://github.com/bergaminrafael/jot/releases/latest/download/install.sh | bash
@@ -26,7 +26,7 @@ less install.sh
 bash install.sh --version v0.1.0
 ```
 
-For a build from **GitHub Actions**, download the `jot-linux-x86_64` artifact from a trusted run, unzip it and run `bash install.sh --local` in that folder. This also works before the first release.
+For a build from **GitHub Actions**, download the `jot-linux-x86_64` artifact from a trusted run, unzip it and run `bash install.sh --local` in that folder.
 
 Run `jot` or `jot file.json notes.txt`. If `~/.local/bin` isn't on your PATH, use `~/.local/bin/jot` or open Jot from the app menu.
 
