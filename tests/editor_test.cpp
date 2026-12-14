@@ -16,12 +16,14 @@
 #include <QProcess>
 #include <QLineEdit>
 #include <QListView>
+#include <QListWidget>
 #include <QFileSystemModel>
 #include <QLabel>
 #include <QTabBar>
 #include <QToolButton>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QSignalSpy>
 
 class EditorTest : public QObject {
     Q_OBJECT
@@ -522,6 +524,181 @@ private slots:
         QVERIFY(!editor.dirty);
     }
 
+    void palette() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *e = window.current();
+        auto *input = window.findChild<QLineEdit *>("commandQuery");
+        auto *list = window.findChild<QListWidget *>("commandResults");
+        auto *tabs = window.findChild<QTabBar *>();
+        QVERIFY(input && list && tabs);
+        e->setText("gato gato");
+        e->setSelection(0, 0, 0, 4);
+        e->selectNext();
+        const auto shortcut = Qt::ControlModifier | Qt::ShiftModifier;
+        QTest::keyClick(e, Qt::Key_P, shortcut);
+        QVERIFY(input->isVisible() && input->hasFocus());
+        QCOMPARE(list->currentRow(), 0);
+        QTest::keyClick(input, Qt::Key_Up);
+        QCOMPARE(list->currentRow(), list->count() - 1);
+        QTest::keyClick(input, Qt::Key_Down);
+        QCOMPARE(list->currentRow(), 0);
+        QTest::keyClick(input, Qt::Key_PageDown);
+        QVERIFY(list->currentRow() > 0);
+        QTest::keyClicks(input, "proxima OCOR");
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->currentRow(), 0);
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(list->currentRow(), 1);
+        QTest::keyClick(input, Qt::Key_Backtab);
+        QCOMPARE(list->currentRow(), 0);
+        input->setText("sem-resultados");
+        QCOMPARE(list->count(), 0);
+        QTest::keyClick(input, Qt::Key_Return);
+        QTest::keyClick(input, Qt::Key_N, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(!input->isVisible() && e->hasFocus());
+        QCOMPARE(e->SendScintilla(Editor::SCI_GETSELECTIONS), 2);
+        QCOMPARE(e->text(), QString("gato gato"));
+
+        QTest::keyClick(e, Qt::Key_F, Qt::ControlModifier);
+        auto *query = window.findChild<QLineEdit *>("query");
+        QVERIFY(query->hasFocus());
+        QTest::keyClick(query, Qt::Key_P, shortcut);
+        QVERIFY(input->hasFocus() && input->text().isEmpty());
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(query->hasFocus());
+        QCOMPARE(query->text(), QString("gato"));
+        QTest::keyClick(query, Qt::Key_P, shortcut);
+        QTest::keyClick(input, Qt::Key_P, shortcut);
+        QVERIFY(query->hasFocus());
+        QTest::keyClick(query, Qt::Key_Escape);
+        QTest::keyClick(e, Qt::Key_P, shortcut);
+        window.resize(620, 340);
+        auto *panel = window.findChild<QWidget *>("commandPanel");
+        QVERIFY(panel && window.rect().contains(panel->geometry()));
+        auto *overlay = window.findChild<QWidget *>("commandPalette");
+        QTest::mouseClick(overlay, Qt::LeftButton, {}, QPoint(10, 100));
+        QVERIFY(!input->isVisible() && e->hasFocus());
+    }
+
+    void paletteCommands() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *input = window.findChild<QLineEdit *>("commandQuery");
+        auto *list = window.findChild<QListWidget *>("commandResults");
+        auto *e = window.current();
+        auto open = [&](const QString &text) {
+            QTest::keyClick(window.current(), Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+            QVERIFY(input->hasFocus());
+            input->setText(text);
+        };
+        e->setText("b\na\na\na");
+        e->setSelection(1, 0, 3, 0);
+        open("duplicadas linhas");
+        QCOMPARE(list->count(), 1);
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(e->text(), QString("b\na\na"));
+        e->undo();
+        QCOMPARE(e->text(), QString("b\na\na\na"));
+        open("json formatar");
+        QCOMPARE(list->count(), 1);
+        QTest::keyClick(input, Qt::Key_Escape);
+        e->setText("{\"a\": [1]}");
+        e->setCursorPosition(0, 0);
+        open("formatar json");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(e->text().contains('\n'));
+        open("linguagem python");
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(e->tab.language, QString("Python"));
+        open("2 espacos");
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(e->indentationWidth(), 2);
+        open("diff");
+        QCOMPARE(list->count(), 0);
+        input->setText("Ctrl+N");
+        QCOMPARE(list->count(), 1);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, list->visualItemRect(list->currentItem()).center());
+        QVERIFY(window.current() != e);
+        open("diff");
+        QCOMPARE(list->count(), 1);
+        QVERIFY(list->currentItem()->text().contains("Rascunho 1"));
+        input->setText("aba anterior");
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(window.current(), e);
+        open("ir linha");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(window.findChild<QLineEdit *>("lineNumber")->hasFocus());
+    }
+
+    void paletteContext() {
+        QTemporaryDir dir;
+        QFile file(dir.filePath("a&b.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{}");
+        file.close();
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *draft = window.current();
+        auto *input = window.findChild<QLineEdit *>("commandQuery");
+        auto *list = window.findChild<QListWidget *>("commandResults");
+        auto byKey = [&](const QString &key) -> QAction * {
+            for (auto *action : window.actions())
+                if (action->shortcut() == QKeySequence(key)) return action;
+            return nullptr;
+        };
+        auto *palette = byKey("Ctrl+Shift+P");
+        auto *folder = byKey("Ctrl+B");
+        QVERIFY(palette && folder);
+        bool inMenu = false;
+        for (auto *menu : window.findChildren<QMenu *>())
+            if (menu->actions().contains(palette)) inMenu = true;
+        QVERIFY(inMenu);
+        palette->trigger();
+        input->setText("renomear");
+        QCOMPARE(list->count(), 1);
+        // Opening a file through a second instance invalidates the action targets.
+        window.open({file.fileName()});
+        QVERIFY(!input->isVisible());
+        palette->trigger();
+        input->setText("renomear");
+        QCOMPARE(list->count(), 0);
+        input->setText("ctrl+=");
+        QCOMPARE(list->count(), 1);
+        input->setText("barra lateral");
+        QCOMPARE(list->count(), 1);
+        QSignalSpy triggered(folder, &QAction::triggered);
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(triggered.size(), 1);
+        QVERIFY(folder->isChecked());
+        QVERIFY(window.findChild<QWidget *>("sidebar")->isVisible());
+        QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+        QCOMPARE(triggered.size(), 2);
+        QVERIFY(!folder->isChecked());
+        QTest::keyClick(window.current(), Qt::Key_Tab, Qt::ControlModifier);
+        QCOMPARE(window.current(), draft);
+        palette->trigger();
+        input->setText("diff");
+        QCOMPARE(list->count(), 1);
+        QVERIFY(list->currentItem()->text().endsWith("a&b.json"));
+        QTest::keyClick(input, Qt::Key_Return);
+        auto *dialog = window.findChild<QDialog *>();
+        QVERIFY(dialog && dialog->isVisible());
+        QTRY_COMPARE(dialog->findChildren<QsciScintilla *>().size(), 2);
+        dialog->close();
+    }
+
     void goToLine() {
         QTemporaryDir dir;
         Window window(dir.path());
@@ -998,6 +1175,13 @@ private slots:
         window.open({path});
         window.current()->setCursorPosition(6, 17);
         capture("jot");
+        QTest::keyClick(window.current(), Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *palette = window.findChild<QLineEdit *>("commandQuery");
+        capture("palette");
+        palette->setText("formatar");
+        capture("palette-format");
+        QVERIFY(!window.findChild<QListWidget *>("commandResults")->verticalScrollBar()->isVisible());
+        QTest::keyClick(palette, Qt::Key_Escape);
         QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
         capture("side");
         QTest::keyClick(window.current(), Qt::Key_H, Qt::ControlModifier);

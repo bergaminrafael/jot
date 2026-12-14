@@ -52,6 +52,12 @@ For other distributions or architectures, see [building from source](docs/BUILD.
 
 ## Editing
 
+**Command palette · in development for 0.2.0**
+
+Press `Ctrl+Shift+P` or choose **Paleta de comandos…** from the menu. Search by shortcut or by name in Portuguese. Accents and word order are optional. Try `duplicadas linhas`, `formatar json`, `4 espacos` or `diff` with another tab open.
+
+Use ↑ and ↓ to choose a command, Enter to run it or Esc to return to the editor or search field. You can also click a result. The palette preserves your selection for commands that act on part of the document.
+
 | Action | Shortcut |
 | --- | --- |
 | New draft, rename draft | Ctrl+N, F2 |

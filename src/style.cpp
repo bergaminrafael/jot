@@ -6,6 +6,11 @@
 
 QIcon Style::icon(const QString &name, const QString &color) {
     static const QHash<QString, QString> strokes{
+        {"prompt", "M4 5l7 7-7 7M12 19h8"},
+        {"replace", "M4 7h15l-4-4m4 14H4l4 4"},
+        {"select", "M4 9V4h5M15 4h5v5M4 15v5h5M13 12l8 4-4 1-1 4Z"},
+        {"goto", "M3 12h14l-5-5m5 5-5 5M21 5v14"},
+        {"lines", "M4 6h16M4 10h11M4 14h16M4 18h9"},
         {"side", "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16"},
         {"plus", "M5 12h14M12 5v14"},
         {"close", "M6 6l12 12M6 18 18 6"},
@@ -112,6 +117,13 @@ void Style::apply(QApplication &app) {
         #findBar QToolButton:checked {background:#3d3530;color:#ffbc7c;border:1px solid #896848}
         QLineEdit {border:1px solid #434a59; background:#14181e; padding:5px 8px; border-radius:5px}
         QLineEdit:focus {border-color:#b98b65}
+        #commandPanel {background:#21252d; border:1px solid #454d5a; border-radius:10px}
+        #commandQuery {border:0; background:transparent; padding:0; font-size:15px; color:#f3f5fa}
+        #commandEscape {border:1px solid #434b59; font-size:11px; border-radius:4px}
+        #commandResults {background:transparent; border:0; padding:6px; outline:0}
+        #commandRule {background:#363d49}
+        #commandFooter {border-top:1px solid #353c47}
+        #commandFooter QLabel {font-size:11px; color:#a2adbf}
         QMenu {border:1px solid #3b414c; border-radius:7px; background:#21252d; padding:5px}
         QMenu::item {padding:6px 22px 6px 12px; border-radius:4px}
         QMenu::item:selected {background:#343c49}

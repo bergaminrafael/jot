@@ -5,6 +5,7 @@
 #include <QFutureWatcher>
 #include <QWidget>
 
+class CommandPalette;
 class Editor;
 enum class SearchAction;
 class QLabel;
@@ -61,7 +62,8 @@ private:
 
     Editor *at(int index) const;
     void buildUi();
-    void commands(QMenu *menu);
+    CommandPalette *palette;
+    void commands(QMenu *menu, QMenu *spaces, QMenu *languages);
     void addTab(TabState state);
     void newDraft();
     void closeTab(int index);

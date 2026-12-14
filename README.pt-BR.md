@@ -44,6 +44,12 @@ sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcr
 
 Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver fora do PATH, use `~/.local/bin/jot` ou abra pelo menu de aplicativos. Uma segunda invocação encaminha os arquivos à janela aberta. A interface usa Inter e JetBrains Mono quando disponíveis.
 
+**Paleta de comandos · em desenvolvimento para a 0.2.0**
+
+Pressione `Ctrl+Shift+P` ou escolha **Paleta de comandos…** no menu. Busque por nome ou atalho. A ordem das palavras e os acentos são opcionais. Experimente `duplicadas linhas`, `formatar json`, `4 espacos` ou `diff` com outra aba aberta.
+
+Use ↑ e ↓ para escolher, Enter para executar e Esc para voltar ao editor ou à busca. Também é possível clicar em um resultado. A paleta preserva a seleção para comandos que atuam sobre parte do texto.
+
 | Ação | Atalho |
 | --- | --- |
 | Novo rascunho, abrir arquivo | Ctrl+N, Ctrl+O |

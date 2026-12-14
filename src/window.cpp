@@ -3,6 +3,7 @@
 #include "editor.h"
 #include "files.h"
 #include "folder.h"
+#include "palette.h"
 #include "style.h"
 
 #include <QApplication>
@@ -14,7 +15,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
-#include <QShortcut>
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QTabBar>
@@ -317,9 +317,7 @@ void Window::buildUi() {
             schedule();
         });
         action->setCheckable(true);
-        connect(spaces, &QMenu::aboutToShow, this, [this, action, width] {
-            action->setChecked(current()->indentationWidth() == width);
-        });
+        action->setData(width);
     }
     indent->setMenu(spaces);
     indent->setPopupMode(QToolButton::InstantPopup);
@@ -369,45 +367,56 @@ void Window::buildUi() {
         for (int i = 0; i < stack->count(); ++i) at(i)->setWrap(checked);
         schedule();
     });
-    connect(language, &QToolButton::clicked, this, [this] {
-        QMenu choices;
-        for (const auto &name : Editor::languages()) {
-            auto *action = choices.addAction(Style::fileIcon(name), name);
-            if (name == current()->tab.language) action->setFont(QFont("Inter", -1, QFont::Bold));
-        }
-        const auto point = language->mapToGlobal(QPoint(language->width(), 0));
-        if (auto *item = choices.exec(point - QPoint(choices.sizeHint().width(), choices.sizeHint().height()))) {
-            current()->setLanguage(item->text());
+    auto *languages = new QMenu(language);
+    for (const auto &name : Editor::languages()) {
+        auto *action = languages->addAction(Style::fileIcon(name), name, this, [this, name] {
+            current()->setLanguage(name);
             refreshTab(stack->currentIndex());
             updateStatus();
             schedule();
-        }
+        });
+        action->setCheckable(true);
+    }
+    connect(language, &QToolButton::clicked, this, [this, languages] {
+        const auto point = language->mapToGlobal(QPoint(language->width(), 0));
+        languages->exec(point - QPoint(languages->sizeHint().width(), languages->sizeHint().height()));
     });
     connect(tabs, &QTabBar::currentChanged, this, &Window::activate);
     connect(tabs, &QTabBar::tabBarDoubleClicked, this, [this](int i) {
         if (i >= 0) rename();
     });
-    commands(menu);
+    palette = new CommandPalette(this);
+    commands(menu, spaces, languages);
 }
 
-void Window::commands(QMenu *menu) {
-    auto command = [this, menu](QString title, QString key, auto fn) {
-        auto *act = menu->addAction(title, this, fn);
+void Window::commands(QMenu *menu, QMenu *spaces, QMenu *languages) {
+    QList<PaletteCommand> entries;
+    auto command = [this, menu, &entries](QString title, QString key, auto fn, QString icon,
+                                           QString keywords = {}, bool inMenu = true) {
+        auto *act = new QAction(title, this);
+        connect(act, &QAction::triggered, this, fn);
         if (!key.isEmpty()) act->setShortcut(QKeySequence(key));
+        if (inMenu) menu->addAction(act);
         addAction(act);
+        entries.append(PaletteCommand{act, icon, keywords, {}});
+        return act;
     };
-    command("Novo rascunho", "Ctrl+N", &Window::newDraft);
-    command("Abrir arquivo…", "Ctrl+O", &Window::chooseFiles);
-    command("Salvar", "Ctrl+S", [this] { save(false); });
-    command("Salvar como…", "Ctrl+Shift+S", [this] { save(true); });
-    command("Renomear rascunho…", "F2", &Window::rename);
-    command("Fechar aba", "Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
+    auto *showPalette = menu->addAction("Paleta de comandos…");
+    showPalette->setShortcut(QKeySequence("Ctrl+Shift+P"));
+    addAction(showPalette);
     menu->addSeparator();
-    command("Buscar…", "Ctrl+F", [this] { toggleSearch(true); });
-    command("Substituir…", "Ctrl+H", [this] { toggleSearch(true, true); });
-    command("Selecionar próxima ocorrência", "Ctrl+D", [this] { current()->selectNext(); });
+    command("Novo rascunho", "Ctrl+N", &Window::newDraft, "plus", "nova aba");
+    command("Abrir arquivo…", "Ctrl+O", &Window::chooseFiles, "folder");
+    command("Salvar", "Ctrl+S", [this] { save(false); }, "save");
+    command("Salvar como…", "Ctrl+Shift+S", [this] { save(true); }, "save");
+    auto *renameDraft = command("Renomear rascunho…", "F2", &Window::rename, "text", "aba");
+    command("Fechar aba", "Ctrl+W", [this] { closeTab(tabs->currentIndex()); }, "close");
+    menu->addSeparator();
+    command("Buscar…", "Ctrl+F", [this] { toggleSearch(true); }, "find", "localizar procurar");
+    command("Substituir…", "Ctrl+H", [this] { toggleSearch(true, true); }, "replace", "trocar");
+    command("Selecionar próxima ocorrência", "Ctrl+D", [this] { current()->selectNext(); }, "select", "multicursor");
     auto *compare = menu->addMenu("Comparar com…");
-    connect(compare, &QMenu::aboutToShow, this, [this, compare] {
+    auto populate = [this, compare] {
         compare->clear();
         for (int i = 0; i < stack->count(); ++i) {
             auto *other = at(i);
@@ -418,8 +427,9 @@ void Window::commands(QMenu *menu) {
                 [this, other] { showComparison(this, *other, *current(), settings.fontSize); });
         }
         if (compare->isEmpty()) compare->addAction("Abra mais uma aba para comparar")->setEnabled(false);
-    });
-    command("Ir para linha…", "Ctrl+G", &Window::goToLine);
+    };
+    connect(compare, &QMenu::aboutToShow, this, populate);
+    command("Ir para linha…", "Ctrl+G", &Window::goToLine, "goto", "goto");
     auto format = [this](QString language = {}, bool compact = false) {
         auto report = [this](const QString &error) {
             QMessageBox warning(QMessageBox::Warning, "Formatar", error, QMessageBox::Ok, this);
@@ -431,49 +441,85 @@ void Window::commands(QMenu *menu) {
         QString error;
         if (!current()->format(language, compact, error)) report(error);
     };
-    command("Formatar texto", "Ctrl+Shift+F", [format] { format(); });
+    command("Formatar texto", "Ctrl+Shift+F", [format] { format(); }, "code", "indentar");
     auto *formats = menu->addMenu("Formatar como");
-    for (const auto &name : {"JSON", "XML", "HTML"})
-        formats->addAction(Style::fileIcon(name), name, this, [format, name] { format(name); });
-    formats->addAction(Style::fileIcon("Python"), "Python (Ruff)", this, [format] { format("Python"); });
-    formats->addAction("Compactar JSON", this, [format] { format("JSON", true); });
+    for (const QString &name : QStringList{"JSON", "XML", "HTML", "Python"}) {
+        const QString label = name == "Python" ? "Python (Ruff)" : name;
+        auto *act = formats->addAction(Style::fileIcon(name), label, this, [format, name] { format(name); });
+        entries.append(PaletteCommand{act, "code", "indentar", "Formatar como "});
+    }
+    auto *compact = formats->addAction("Compactar JSON", this, [format] { format("JSON", true); });
+    entries.append(PaletteCommand{compact, "json", "minificar", {}});
     auto *lines = menu->addMenu("Linhas");
-    auto lineOp = [this, lines](QString label, LineOp op) {
-        lines->addAction(label, this, [this, op] {
+    auto lineOp = [this, lines, &entries](QString label, LineOp op, QString keywords = {}) {
+        auto *act = lines->addAction(label, this, [this, op] {
             QString error;
             if (!current()->transformLines(op, error)) QMessageBox::warning(this, "Linhas", error);
         });
+        entries.append(PaletteCommand{act, "lines", keywords, "Linhas · "});
     };
-    lineOp("Ordenar em ordem crescente", LineOp::Sort);
-    lineOp("Ordenar em ordem decrescente", LineOp::SortDescending);
+    lineOp("Ordenar em ordem crescente", LineOp::Sort, "sort");
+    lineOp("Ordenar em ordem decrescente", LineOp::SortDescending, "sort");
     lineOp("Inverter ordem", LineOp::Reverse);
-    lineOp("Remover duplicadas", LineOp::Unique);
+    lineOp("Remover duplicadas", LineOp::Unique, "deduplicar unique");
     lineOp("Remover vazias", LineOp::RemoveBlank);
     lineOp("Remover espaços no fim", LineOp::TrimEnd);
     lines->addSeparator();
-    auto edit = [this, lines](QString label, QString shortcut, int message) {
+    auto edit = [this, lines, &entries](QString label, QString shortcut, int message) {
         auto *action = lines->addAction(label, this, [this, message] { current()->SendScintilla(message); });
         action->setShortcut(QKeySequence(shortcut));
         addAction(action);
+        entries.append(PaletteCommand{action, "lines", {}, "Linhas · "});
     };
     edit("Duplicar linha ou seleção", "Ctrl+Shift+D", Editor::SCI_SELECTIONDUPLICATE);
     edit("Mover para cima", "Alt+Up", Editor::SCI_MOVESELECTEDLINESUP);
     edit("Mover para baixo", "Alt+Down", Editor::SCI_MOVESELECTEDLINESDOWN);
     menu->addSeparator();
-    command("Pasta atual", "Ctrl+B", [this] { toggleSide->toggle(); });
-    command("Quebra visual de linha", "Alt+Z", [this] { wrap->toggle(); });
-    command("Aumentar fonte", "Ctrl++", [this] { zoom(1); });
-    command("Diminuir fonte", "Ctrl+-", [this] { zoom(-1); });
-    command("Restaurar tamanho", "Ctrl+0", [this] { zoom(0); });
+    auto *folder = command("Pasta atual", "Ctrl+B", [this] { toggleSide->toggle(); }, "side", "barra lateral");
+    auto *softWrap = command("Quebra visual de linha", "Alt+Z", [this] { wrap->toggle(); }, "wrap", "word wrap");
+    folder->setCheckable(true);
+    softWrap->setCheckable(true);
+    connect(toggleSide, &QToolButton::toggled, folder, &QAction::setChecked);
+    connect(wrap, &QToolButton::toggled, softWrap, &QAction::setChecked);
+    auto *increase = command("Aumentar fonte", "Ctrl++", [this] { zoom(1); }, "plus", "zoom");
+    increase->setShortcuts({QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")});
+    command("Diminuir fonte", "Ctrl+-", [this] { zoom(-1); }, "minus", "zoom");
+    command("Restaurar tamanho", "Ctrl+0", [this] { zoom(0); }, "text", "zoom fonte");
     menu->addSeparator();
-    command("Sair e manter a sessão", "Ctrl+Q", [this] { close(); });
-    new QShortcut(QKeySequence("Ctrl+="), this, [this] { zoom(1); });
-    new QShortcut(QKeySequence("Ctrl+Tab"), this, [this] { activate((tabs->currentIndex() + 1) % tabs->count()); });
-    new QShortcut(QKeySequence("Ctrl+Shift+Tab"), this, [this] {
+    command("Sair e manter a sessão", "Ctrl+Q", [this] { close(); }, "close", "fechar janela");
+
+    command("Próxima aba", "Ctrl+Tab", [this] {
+        activate((tabs->currentIndex() + 1) % tabs->count());
+    }, "doc", {}, false);
+    command("Aba anterior", "Ctrl+Shift+Tab", [this] {
         activate((tabs->currentIndex() + tabs->count() - 1) % tabs->count());
+    }, "doc", {}, false);
+    command("Buscar próxima ocorrência", "F3", [this] { search(SearchAction::Next); }, "down", {}, false);
+    command("Buscar ocorrência anterior", "Shift+F3", [this] { search(SearchAction::Previous); }, "up", {}, false);
+    for (auto *act : spaces->actions())
+        entries.append(PaletteCommand{act, "lines", "indentar", "Indentação · "});
+    for (auto *act : languages->actions())
+        entries.append(PaletteCommand{act, "code", "realce sintaxe", "Linguagem · "});
+
+    auto updateChoices = [this, spaces, languages] {
+        for (auto *act : spaces->actions())
+            act->setChecked(act->data().toInt() == current()->indentationWidth());
+        for (auto *act : languages->actions())
+            act->setChecked(act->text() == current()->tab.language);
+    };
+    connect(spaces, &QMenu::aboutToShow, this, updateChoices);
+    connect(languages, &QMenu::aboutToShow, this, updateChoices);
+    connect(showPalette, &QAction::triggered, this, [this, entries, compare, populate, renameDraft, updateChoices] {
+        auto available = entries;
+        if (!current()->tab.path.isEmpty()) {
+            available.removeIf([renameDraft](const PaletteCommand &cmd) { return cmd.action == renameDraft; });
+        }
+        updateChoices();
+        populate();
+        for (auto *act : compare->actions())
+            available.append(PaletteCommand{act, "doc", "diff", "Comparar com "});
+        palette->open(std::move(available), current());
     });
-    new QShortcut(QKeySequence("F3"), this, [this] { search(SearchAction::Next); });
-    new QShortcut(QKeySequence("Shift+F3"), this, [this] { search(SearchAction::Previous); });
 }
 
 Editor *Window::at(int index) const { return static_cast<Editor *>(stack->widget(index)); }
@@ -567,6 +613,7 @@ void Window::addTab(TabState state) {
 
 void Window::activate(int i) {
     if (i < 0 || i >= stack->count()) return;
+    if (palette->isVisible()) palette->dismiss();
     QSignalBlocker block(tabs);
     tabs->setCurrentIndex(i);
     stack->setCurrentIndex(i);
@@ -929,7 +976,7 @@ void Window::maximize() {
 }
 
 bool Window::eventFilter(QObject *object, QEvent *event) {
-    if (event->type() == QEvent::KeyPress && (goBar->isVisible() || findBar->isVisible()) &&
+    if (event->type() == QEvent::KeyPress && !palette->isVisible() && (goBar->isVisible() || findBar->isVisible()) &&
         static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape && isActiveWindow()) {
         toggleSearch(false);
         return true;
