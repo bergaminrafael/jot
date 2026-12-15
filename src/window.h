@@ -5,6 +5,7 @@
 #include <QFutureWatcher>
 #include <QWidget>
 
+class CommandPalette;
 class Editor;
 enum class SearchAction;
 class QLabel;
@@ -52,8 +53,10 @@ private:
     QSplitter *body;
     QToolButton *toggleSide, *wrap, *language, *indent;
     QLabel *indicator, *status, *position, *encoding;
-    QWidget *header, *findBar, *goBar;
-    QLineEdit *lineNumber;
+    QWidget *header, *findBar, *goBar, *draftHints;
+    QLineEdit *lineNumber, *draftName;
+    QLabel *prompt;
+    QToolButton *applyPrompt;
     QLabel *lineRange;
     QLineEdit *query, *replacement;
     QToolButton *matchCase, *regex, *expand;
@@ -61,7 +64,8 @@ private:
 
     Editor *at(int index) const;
     void buildUi();
-    void commands(QMenu *menu);
+    CommandPalette *palette;
+    void commands(QMenu *menu, QMenu *spaces, QMenu *languages);
     void addTab(TabState state);
     void newDraft();
     void closeTab(int index);
@@ -72,6 +76,9 @@ private:
     void refreshTab(int index);
     void updateStatus();
     void schedule();
+    void showPrompt(bool naming);
+    void buildDraftHints(QAction *openFile, QAction *showPalette);
+    void updateDraftHints();
     void goToLine();
     void toggleSearch(bool visible, bool replace = false);
     void search(SearchAction action);

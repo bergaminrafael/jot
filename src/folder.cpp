@@ -5,6 +5,7 @@
 #include <QFileDialog>
 #include <QFileSystemModel>
 #include <QListView>
+#include <QLabel>
 #include <QShortcut>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -15,7 +16,7 @@ public:
     using QFileSystemModel::QFileSystemModel;
     QVariant data(const QModelIndex &index, int role) const override {
         if (role == Qt::DecorationRole)
-            return isDir(index) ? Style::icon("folder", "#e6b37b")
+            return isDir(index) ? Style::icon("folder", Theme::gold)
                                 : Style::fileIcon(Editor::languageFor(fileName(index)));
         if (role == Qt::ToolTipRole) return filePath(index);
         return QFileSystemModel::data(index, role);
@@ -56,6 +57,14 @@ Folder::Folder(QWidget *parent) : QWidget(parent) {
     view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     view->setTextElideMode(Qt::ElideMiddle);
     rail->addWidget(view);
+    auto *overlay = new QVBoxLayout(view->viewport());
+    overlay->setContentsMargins(10, 8, 10, 0);
+    empty = new QLabel;
+    empty->setObjectName("folderHint");
+    empty->setWordWrap(true);
+    empty->setAttribute(Qt::WA_TransparentForMouseEvents);
+    overlay->addWidget(empty);
+    overlay->addStretch();
     view->setEnabled(false);
     connect(title, &QToolButton::clicked, this, [this] {
         const auto path = QFileDialog::getExistingDirectory(this, "Escolher pasta", directory);
@@ -75,8 +84,12 @@ Folder::Folder(QWidget *parent) : QWidget(parent) {
     new QShortcut(QKeySequence(Qt::Key_Return), view, [this, visit] { visit(view->currentIndex()); },
                   Qt::WidgetShortcut);
     connect(model, &QFileSystemModel::directoryLoaded, this, [this](const QString &path) {
-        if (path == directory) selectActive();
+        if (path != directory) return;
+        selectActive();
+        updateEmpty();
     });
+    connect(model, &QFileSystemModel::rowsInserted, this, &Folder::updateEmpty);
+    connect(model, &QFileSystemModel::rowsRemoved, this, &Folder::updateEmpty);
 }
 
 void Folder::follow(const QString &file) {
@@ -102,8 +115,16 @@ void Folder::updateTitle() {
     title->setText(title->fontMetrics().elidedText(name, Qt::ElideMiddle, title->width() - 40).replace("&", "&&"));
 }
 
+void Folder::updateEmpty() {
+    if (directory.isEmpty()) empty->setText("Abra um arquivo ou escolha uma pasta acima.");
+    else if (!view->model() || !view->rootIndex().isValid()) empty->setText("Pasta indisponível. Escolha outra pasta acima.");
+    else if (!model->rowCount(view->rootIndex())) empty->setText("Esta pasta está vazia.");
+    else return empty->hide();
+    empty->show();
+}
+
 void Folder::browse(const QString &path) {
-    if (path.isEmpty()) return;
+    if (path.isEmpty()) return updateEmpty();
     directory = path;
     const QDir dir(path);
     up->setEnabled(!dir.isRoot());
@@ -112,6 +133,7 @@ void Folder::browse(const QString &path) {
     if (!dir.exists()) {
         view->setModel(nullptr);
         view->setEnabled(false);
+        updateEmpty();
         title->setToolTip(path + "\nPasta indisponível. Escolher outra pasta…");
         return;
     }
@@ -120,6 +142,7 @@ void Folder::browse(const QString &path) {
     view->setRootIndex(root);
     view->setEnabled(root.isValid());
     selectActive();
+    updateEmpty();
 }
 
 void Folder::selectActive() {

@@ -1,5 +1,6 @@
 #include "editor.h"
 #include "markup.h"
+#include "theme.h"
 
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -39,7 +40,6 @@ const Language options[] = {
     {"XML", {"xml", "svg"}, makeLexer<QsciLexerXML>},
     {"YAML", {"yaml", "yml"}, makeLexer<QsciLexerYAML>},
 };
-const QColor canvas("#191c22"), ink("#dce2ed"), accent("#ffb36b");
 QFont mono(int pixels) {
     // QScintilla forwards only the first family name to the native renderer.
     static const auto family = [] {
@@ -55,15 +55,17 @@ QFont mono(int pixels) {
 
 QColor tokenColor(const QString &description) {
     const auto s = description.toLower();
-    if (s.contains("comment")) return QColor("#808b9d");
-    if (s.contains("property") || s.contains("attribute") || s.contains("key name")) return QColor("#8ec5ff");
-    if (s.contains("string") || s.contains("quoted") || s.contains("character")) return QColor("#a7d9a0");
-    if (s.contains("number") || s.contains("value") || s.contains("constant")) return accent;
-    if (s.contains("keyword") || s.contains("tag") || s.contains("class")) return QColor("#c7a6ff");
-    if (s.contains("function") || s.contains("identifier") || s.contains("header")) return QColor("#80d4cd");
-    if (s.contains("operator")) return QColor("#b4c0d4");
-    if (s.contains("error")) return QColor("#ff8891");
-    return ink;
+    if (s.contains("error") || s.contains("unclosed")) return Theme::love;
+    if (s.contains("comment")) return Theme::subtle;
+    if (s.contains("property") || s.contains("attribute") || s.contains("key name") ||
+        s.contains("escape") || s.contains("decorator")) return Theme::iris;
+    if (s.contains("string") || s.contains("quoted") || s.contains("character")) return Theme::gold;
+    if (s.contains("number") || s.contains("value") || s.contains("constant") ||
+        s.contains("function") || s.contains("header")) return Theme::rose;
+    if (s.contains("keyword") || s.contains("tag") || s.contains("class") ||
+        s.contains("type")) return Theme::foam;
+    if (s.contains("operator")) return Theme::subtle;
+    return Theme::text;
 }
 }
 
@@ -90,16 +92,17 @@ Editor::Editor(TabState state, const Session &settings, QWidget *parent)
     setIndentationsUseTabs(false);
     setAutoIndent(true);
     setCaretWidth(2);
-    setCaretForegroundColor(accent);
+    setCaretForegroundColor(Theme::rose);
     setCaretLineVisible(true);
-    setCaretLineBackgroundColor(QColor("#21262f"));
-    setSelectionBackgroundColor(QColor("#394d68"));
-    resetSelectionForegroundColor();
+    setCaretLineBackgroundColor(Theme::highlightLow);
+    setSelectionBackgroundColor(Theme::highlightMed);
+    setSelectionForegroundColor(Theme::text);
     SendScintilla(SCI_SETMULTIPLESELECTION, 1);
     SendScintilla(SCI_SETADDITIONALSELECTIONTYPING, 1);
     SendScintilla(SCI_SETMULTIPASTE, SC_MULTIPASTE_EACH);
-    SendScintilla(SCI_SETADDITIONALCARETFORE, accent);
-    SendScintilla(SCI_SETADDITIONALSELBACK, QColor("#435977"));
+    SendScintilla(SCI_SETADDITIONALCARETFORE, Theme::rose);
+    SendScintilla(SCI_SETADDITIONALSELBACK, Theme::highlightMed);
+    SendScintilla(SCI_SETADDITIONALSELFORE, Theme::text);
     SendScintilla(SCI_SETVIRTUALSPACEOPTIONS, SCVS_RECTANGULARSELECTION);
     SendScintilla(SCI_SETMARGINLEFT, 0, 18);
     SendScintilla(SCI_SETMARGINRIGHT, 0, 14);
@@ -203,15 +206,15 @@ void Editor::setLanguage(QString language) {
     setLexer(nullptr);
     delete old;
     tab.language = options[0].name;
-    setPaper(canvas);
-    setColor(ink);
+    setPaper(Theme::base);
+    setColor(Theme::text);
     for (const auto &item : options) {
         if (item.name != language || !item.create) continue;
         tab.language = language;
         auto *lex = item.create(this);
-        lex->setDefaultColor(ink);
-        lex->setDefaultPaper(canvas);
-        lex->setPaper(canvas);
+        lex->setDefaultColor(Theme::text);
+        lex->setDefaultPaper(Theme::base);
+        lex->setPaper(Theme::base);
         for (int i = 0; i < 128; ++i) {
             const auto name = lex->description(i);
             if (name.isEmpty()) continue;
@@ -242,8 +245,8 @@ void Editor::setSize(int pixels) {
         setFont(font);
     }
     setMarginsFont(mono(pixels - 2));
-    setMarginsBackgroundColor(canvas);
-    setMarginsForegroundColor(QColor("#758194"));
+    setMarginsBackgroundColor(Theme::base);
+    setMarginsForegroundColor(Theme::muted);
     digits = 0;
     updateGutter();
 }

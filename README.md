@@ -6,6 +6,8 @@ Jot is a small Linux text editor for drafts, logs, and structured text. Paste so
 
 ![Jot editing a JSON file beside an untitled draft](docs/jot.png)
 
+The screenshot shows the development build of Jot 0.1.1 with the [Rosé Pine](https://rosepinetheme.com/en/palette/) theme.
+
 The interface is in Brazilian Portuguese. Jot uses Qt 6 and a patched QScintilla. It runs on Wayland and X11.
 
 ## Install or update
@@ -51,6 +53,16 @@ sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcr
 For other distributions or architectures, see [building from source](docs/BUILD.md).
 
 ## Editing
+
+**Menus and command palette · in development for 0.1.1**
+
+In an empty draft, start typing or click **Abrir arquivo** to open a file or **Paleta de comandos** to run a command. The **Exibir** menu groups folder visibility, line wrapping and font size.
+
+Right-click a tab to close it or rename a draft. When renaming, press Enter to confirm or Esc to cancel. A draft name stays in the session. Press Ctrl+S to save to disk.
+
+Press `Ctrl+Shift+P` or choose **Paleta de comandos…** from the menu. Search by shortcut or by name in Portuguese. Accents and word order are optional. Try `duplicadas linhas`, `formatar json`, `4 espacos` or `diff` with another tab open.
+
+Use ↑ and ↓ to choose a command, Enter to run it or Esc to return to the editor or search field. You can also click a result. The palette preserves your selection for commands that act on part of the document.
 
 | Action | Shortcut |
 | --- | --- |
