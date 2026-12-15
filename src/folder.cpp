@@ -16,7 +16,7 @@ public:
     using QFileSystemModel::QFileSystemModel;
     QVariant data(const QModelIndex &index, int role) const override {
         if (role == Qt::DecorationRole)
-            return isDir(index) ? Style::icon("folder", "#e6b37b")
+            return isDir(index) ? Style::icon("folder", Theme::gold)
                                 : Style::fileIcon(Editor::languageFor(fileName(index)));
         if (role == Qt::ToolTipRole) return filePath(index);
         return QFileSystemModel::data(index, role);

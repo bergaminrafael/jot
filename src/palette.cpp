@@ -51,7 +51,7 @@ public:
         const auto rect = option.rect.adjusted(1, 1, -1, -1);
         p->setPen(Qt::NoPen);
         if (selected || (option.state & QStyle::State_MouseOver)) {
-            p->setBrush(QColor(selected ? "#363f4e" : "#292f39"));
+            p->setBrush(selected ? Theme::highlightMed : Theme::overlay);
             p->drawRoundedRect(rect, 5, 5);
         }
         const int y = rect.center().y();
@@ -64,15 +64,15 @@ public:
             p->setFont(font);
             const int width = p->fontMetrics().horizontalAdvance(shortcut) + 14;
             const QRect key(label.right() - width, y - 10, width, 21);
-            p->setBrush(QColor(selected ? "#292f39" : "#1b1f26"));
-            p->setPen(QColor(selected ? "#566174" : "#3a414d"));
+            p->setBrush(selected ? Theme::overlay : Theme::base);
+            p->setPen(selected ? Theme::highlightHigh : Theme::highlightMed);
             p->drawRoundedRect(key, 4, 4);
-            p->setPen(QColor("#c1cbda"));
+            p->setPen(selected ? Theme::text : Theme::subtle);
             p->drawText(key, Qt::AlignCenter, shortcut);
             label.setRight(key.left() - 10);
         }
         p->setFont(option.font);
-        p->setPen(QColor(selected ? "#ffffff" : "#dce2ed"));
+        p->setPen(Theme::text);
         p->drawText(label, Qt::AlignVCenter | Qt::AlignLeft,
                     option.fontMetrics.elidedText(index.data().toString(), Qt::ElideMiddle, label.width()));
         p->restore();
@@ -98,7 +98,7 @@ CommandPalette::CommandPalette(QWidget *parent) : QWidget(parent) {
     header->setContentsMargins(15, 0, 12, 0);
     header->setSpacing(10);
     auto *mark = new QLabel;
-    mark->setPixmap(Style::icon("prompt", "#ffb270").pixmap(19, 19));
+    mark->setPixmap(Style::icon("prompt", Theme::rose).pixmap(19, 19));
     header->addWidget(mark);
     input = new QLineEdit;
     input->setObjectName("commandQuery");
@@ -199,7 +199,7 @@ void CommandPalette::filter() {
     for (const auto &m : matches) {
         const auto &cmd = commands.at(m.index);
         auto icon = cmd.action->icon();
-        if (cmd.action->isChecked()) icon = Style::icon("check", "#82d3c0");
+        if (cmd.action->isChecked()) icon = Style::icon("check", Theme::foam);
         else if (icon.isNull()) icon = Style::icon(cmd.icon);
         auto *item = new QListWidgetItem(icon, m.title, results);
         item->setData(Qt::UserRole, m.index);

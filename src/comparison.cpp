@@ -199,11 +199,11 @@ void fill(Editor *pane, const Side &side, const QVector<int> &changes, const QCo
     pane->setMarginWidth(1, 8);
     pane->setMarginMarkerMask(1, 1 << 3);
     pane->markerDefine(Editor::LeftRectangle, 3);
-    pane->setMarkerBackgroundColor(QColor("#ffc370"), 3);
+    pane->setMarkerBackgroundColor(Theme::gold, 3);
     pane->markerDefine(Editor::Background, 1);
     pane->setMarkerBackgroundColor(color, 1);
     pane->markerDefine(Editor::Background, 2);
-    pane->setMarkerBackgroundColor(QColor("#13161b"), 2);
+    pane->setMarkerBackgroundColor(Theme::highlightLow, 2);
     for (int i = 0; i < side.numbers.size(); ++i) {
         if (const int n = side.numbers[i])
             pane->setMarginText(i, QString::number(n), Editor::STYLE_LINENUMBER);
@@ -240,7 +240,7 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
     top->setContentsMargins(14, 0, 9, 0);
     top->setSpacing(5);
     auto *icon = new QLabel;
-    icon->setPixmap(Style::icon("compare", "#ffb270").pixmap(17, 17));
+    icon->setPixmap(Style::icon("compare", Theme::rose).pixmap(17, 17));
     top->addWidget(icon);
     top->addSpacing(4);
     auto *status = new QLabel("Comparando…");
@@ -279,13 +279,14 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
     };
     Session settings;
     settings.fontSize = fontSize;
-    auto pane = [&](const Editor &original, const QString &color) {
+    auto pane = [&](const Editor &original, const QColor &color) {
         auto *column = new QVBoxLayout;
         column->setSpacing(0);
         auto *heading = new QLabel;
         heading->setTextFormat(Qt::PlainText);
-        heading->setStyleSheet("font-weight:600; color:" + color +
-                               "; background:#20242c; padding:8px 14px; border-bottom:1px solid #303640");
+        heading->setStyleSheet(QString("font-weight:600; color:%1; background:%2; padding:8px 14px;"
+                                      "border-bottom:1px solid %3")
+                                   .arg(color.name(), Theme::overlay.name(), Theme::highlightMed.name()));
         auto title = heading->fontMetrics().elidedText(original.tab.title, Qt::ElideMiddle, 220);
         if (original.length()) {
             title += original.eolMode() == Editor::EolWindows ? "  ·  CRLF" : "  ·  LF";
@@ -301,7 +302,7 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
         panes->addLayout(column, 1);
         return editor;
     };
-    auto *a = pane(left, "#efa3a3"), *b = pane(right, "#95d7ad");
+    auto *a = pane(left, Theme::love), *b = pane(right, Theme::foam);
     dialog->open();
     if (qMax(left.length(), right.length()) > maxBytes || qMax(left.lines(), right.lines()) > maxLines) {
         fail("Compare até 8 MiB e 100 mil linhas por aba.");
@@ -315,8 +316,8 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
             fail(result.error);
             return;
         }
-        fill(a, result.left, result.fullRows, QColor("#492b33"), QColor("#ff6578"));
-        fill(b, result.right, result.fullRows, QColor("#203f35"), QColor("#54df98"));
+        fill(a, result.left, result.fullRows, Theme::tint(Theme::love, 18), Theme::love);
+        fill(b, result.right, result.fullRows, Theme::tint(Theme::pine, 40), Theme::foam);
         for (auto *pane : {a, b}) {
             auto *other = pane == a ? b : a;
             QObject::connect(pane, &Editor::SCN_UPDATEUI, other, [pane, other](int changed) {

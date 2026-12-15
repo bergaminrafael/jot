@@ -273,7 +273,7 @@ void Window::buildUi() {
         }
         const int line = lineNumber->text().toInt();
         if (line < 1 || line > current()->lines()) {
-            lineNumber->setStyleSheet("border:1px solid #ed7f82");
+            lineNumber->setStyleSheet("border:1px solid " + Theme::love.name());
             lineNumber->setFocus();
             lineNumber->selectAll();
             return;
@@ -418,7 +418,7 @@ void Window::commands(QMenu *menu, QMenu *spaces, QMenu *languages) {
         entries.append(PaletteCommand{act, icon, keywords, {}});
         return act;
     };
-    auto *showPalette = menu->addAction(Style::icon("prompt", "#ffb270"), "Paleta de comandos…");
+    auto *showPalette = menu->addAction(Style::icon("prompt", Theme::rose), "Paleta de comandos…");
     showPalette->setShortcut(QKeySequence("Ctrl+Shift+P"));
     addAction(showPalette);
     menu->addSeparator();
@@ -670,11 +670,11 @@ void Window::refreshTab(int i) {
     tabs->setTabText(i, QString(t.title).replace("&", "&&"));
     tabs->setTabIcon(i, icon);
     const bool alert = t.diskChanged() && !at(i)->keptLocal;
-    tabs->setTabTextColor(i, alert ? QColor("#ffb270") : QColor());
+    tabs->setTabTextColor(i, alert ? Theme::gold : QColor());
     tabs->setTabToolTip(i, t.path.isEmpty() ? t.title : t.path);
     if (auto *b = qobject_cast<QToolButton *>(tabs->tabButton(i, QTabBar::RightSide))) {
         b->setProperty("modified", t.modified);
-        b->setIcon(Style::icon("close", !t.path.isEmpty() && t.modified ? "#ffb270" : "#929caf"));
+        b->setIcon(Style::icon("close", !t.path.isEmpty() && t.modified ? Theme::rose : Theme::subtle));
     }
 }
 
@@ -683,7 +683,7 @@ void Window::updateStatus() {
     if (!e) return;
     const bool draft = e->tab.path.isEmpty();
     setWindowTitle(e->tab.title + " — Jot");
-    const auto color = !failure.isEmpty() ? "#ff8282" : e->dirty ? "#8491a6" : "#8fc5ac";
+    const auto &color = !failure.isEmpty() ? Theme::love : e->dirty ? Theme::subtle : Theme::foam;
     indicator->setPixmap(Style::icon("check", color).pixmap(15,15));
     status->setToolTip(!failure.isEmpty() ? failure : e->tab.path);
     if (!failure.isEmpty()) status->setText("Falha ao guardar sessão");
@@ -1048,7 +1048,7 @@ void Window::search(SearchAction action) {
     if (!count) message = "Nenhuma ocorrência";
     if (count > 0 && action == SearchAction::ReplaceAll)
         message = count == 1 ? "1 substituição" : QString("%1 substituições").arg(count);
-    feedback->setStyleSheet(count < 0 ? "color:#ff9292" : "color:#b2c1d7");
+    feedback->setStyleSheet("color:" + (count < 0 ? Theme::love : Theme::foam).name());
     feedback->setText(message);
     feedback->setVisible(!message.isEmpty());
     if (!message.isEmpty()) { goBar->hide(); findBar->show(); }

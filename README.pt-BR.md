@@ -6,6 +6,8 @@ Editor de texto pessoal para Linux. Uma aba nova já é um rascunho. Pode colar 
 
 ![Jot com um rascunho e um arquivo JSON de exemplo](docs/jot.png)
 
+A imagem mostra a versão de desenvolvimento do Jot 0.2.0 com o tema [Rosé Pine](https://rosepinetheme.com/en/palette/).
+
 ## Instalar e atualizar
 
 No **Linux x86_64**, use o comando abaixo para instalar a [versão estável mais recente](https://github.com/bergaminrafael/jot/releases/latest). A interface é em português brasileiro.

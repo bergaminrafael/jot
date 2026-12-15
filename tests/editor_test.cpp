@@ -30,6 +30,38 @@ class EditorTest : public QObject {
 private slots:
     void initTestCase() { Style::apply(*qApp); }
 
+    void editorTheme() {
+        QVERIFY(!qApp->styleSheet().contains('@'));
+        QCOMPARE(qApp->palette().color(QPalette::Base), Theme::base);
+        QCOMPARE(qApp->palette().color(QPalette::Highlight), Theme::highlightMed);
+
+        Editor editor({}, {});
+        auto color = [&editor](unsigned message, int style = 0) {
+            const auto bgr = editor.SendScintilla(message, style);
+            return QColor(bgr & 255, (bgr >> 8) & 255, (bgr >> 16) & 255);
+        };
+        for (const auto &language : Editor::languages()) {
+            editor.setLanguage(language);
+            QCOMPARE(color(Editor::SCI_STYLEGETBACK, Editor::STYLE_DEFAULT), Theme::base);
+            QCOMPARE(color(Editor::SCI_GETCARETLINEBACK), Theme::highlightLow);
+            QCOMPARE(color(Editor::SCI_GETCARETFORE), Theme::rose);
+            QCOMPARE(color(Editor::SCI_GETADDITIONALCARETFORE), Theme::rose);
+        }
+
+        editor.setLanguage("JSON");
+        const QByteArray json = R"({"key":"value","n":42,"ok":true})";
+        editor.setText(json);
+        editor.SendScintilla(Editor::SCI_COLOURISE, 0UL, -1L);
+        auto token = [&](const char *word) {
+            const auto style = editor.SendScintilla(Editor::SCI_GETSTYLEAT, int(json.indexOf(word)));
+            return color(Editor::SCI_STYLEGETFORE, style);
+        };
+        QCOMPARE(token("key"), Theme::iris);
+        QCOMPARE(token("value"), Theme::gold);
+        QCOMPARE(token("42"), Theme::rose);
+        QCOMPARE(token("true"), Theme::foam);
+    }
+
     void text() {
         TabState tab;
         tab.content = "çã\r\nçã\r\nabc\r\n";
