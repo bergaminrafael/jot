@@ -2,7 +2,7 @@
 
 O Jot é um editor de texto leve para Linux. A prioridade é abrir arquivos grandes, trabalhar com texto e dados e retomar rascunhos sem precisar salvar cada um em disco.
 
-A [versão 0.1.0](https://github.com/bergaminrafael/jot/releases/tag/v0.1.0) já está disponível para Linux x86_64. **A versão de desenvolvimento da 0.2.0 já inclui a paleta de comandos, os menus revisados e o tema Rosé Pine.** O próximo passo é a busca de abas e arquivos recentes com `Ctrl+P`.
+A [versão 0.1.0](https://github.com/bergaminrafael/jot/releases/tag/v0.1.0) já está disponível para Linux x86_64. **A versão 0.1.1 em desenvolvimento inclui a paleta de comandos, os menus revisados e o tema Rosé Pine.** O próximo passo é a busca de abas e arquivos recentes com `Ctrl+P`.
 
 Os itens marcados já foram verificados. Os atalhos dos recursos futuros são propostas. Para consultar o que já funciona, veja o [guia de uso](README.pt-BR.md).
 
@@ -19,23 +19,21 @@ Os itens marcados já foram verificados. Os atalhos dos recursos futuros são pr
 
 O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir os testes e gerar os pacotes.
 
-## 0.2.0 — Paleta de comandos e uso diário
-
-### Primeiro, tornar os comandos fáceis de encontrar
+## 0.1.1 — Paleta de comandos e tema Rosé Pine
 
 - [x] Abrir a paleta com `Ctrl+Shift+P`. Filtrar ações pelo nome, mostrar os atalhos e permitir navegar, executar e cancelar pelo teclado.
 - [x] Compartilhar as ações entre paleta, menus e atalhos para que os três caminhos tenham o mesmo comportamento.
 - [x] Revisar menus, diálogos e estados vazios após validar a paleta. Conferir que os comandos retirados do menu principal continuam acessíveis pela paleta e pelos atalhos.
 - [x] Aplicar a variante principal do Rosé Pine à interface, ao realce de sintaxe e à comparação de arquivos.
 
-### Navegação e edição
+## 0.2.0 — Produtividade
 
 - [ ] Buscar abas e arquivos recentes com `Ctrl+P`.
 - [ ] Reabrir a última aba fechada com `Ctrl+Shift+T`.
 - [ ] Destacar e contar as ocorrências da busca. Permitir substituir apenas dentro da seleção.
 - [ ] Selecionar todas as ocorrências com `Ctrl+Shift+L`.
 - [ ] Comentar e descomentar linhas com `Ctrl+/`.
-- [ ] Converter texto entre maiúsculas e minúsculas.
+- [ ] Oferecer a conversão entre maiúsculas e minúsculas pelo menu e pela paleta.
 - [ ] Adicionar ordenação numérica e natural ao menu de linhas e à paleta.
 - [ ] Dividir a área de edição em dois painéis com `Ctrl+\`.
 - [ ] Marcar linhas com `Ctrl+F2` e navegar entre as marcações.

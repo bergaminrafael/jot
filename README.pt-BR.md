@@ -6,7 +6,7 @@ Editor de texto pessoal para Linux. Uma aba nova já é um rascunho. Pode colar 
 
 ![Jot com um rascunho e um arquivo JSON de exemplo](docs/jot.png)
 
-A imagem mostra a versão de desenvolvimento do Jot 0.2.0 com o tema [Rosé Pine](https://rosepinetheme.com/en/palette/).
+A imagem mostra a versão de desenvolvimento do Jot 0.1.1 com o tema [Rosé Pine](https://rosepinetheme.com/en/palette/).
 
 ## Instalar e atualizar
 
@@ -46,7 +46,7 @@ sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcr
 
 Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver fora do PATH, use `~/.local/bin/jot` ou abra pelo menu de aplicativos. Uma segunda invocação encaminha os arquivos à janela aberta. A interface usa Inter e JetBrains Mono quando disponíveis.
 
-**Menus e paleta de comandos · em desenvolvimento para a 0.2.0**
+**Menus e paleta de comandos · em desenvolvimento para a 0.1.1**
 
 No rascunho vazio, comece a digitar ou clique em **Abrir arquivo** ou **Paleta de comandos**. O menu **Exibir** reúne a pasta atual, a quebra visual de linha e o tamanho da fonte.
 
