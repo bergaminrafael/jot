@@ -231,8 +231,21 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
     dialog->setWindowTitle("Comparar abas — Jot");
     dialog->resize(parent->size().expandedTo({760, 420}));
     auto *layout = new QVBoxLayout(dialog);
-    auto *top = new QHBoxLayout;
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto *toolbar = new QWidget;
+    toolbar->setObjectName("compareBar");
+    toolbar->setFixedHeight(44);
+    auto *top = new QHBoxLayout(toolbar);
+    top->setContentsMargins(14, 0, 9, 0);
+    top->setSpacing(5);
+    auto *icon = new QLabel;
+    icon->setPixmap(Style::icon("compare", "#ffb270").pixmap(17, 17));
+    top->addWidget(icon);
+    top->addSpacing(4);
     auto *status = new QLabel("Comparando…");
+    status->setObjectName("compareStatus");
+    status->setTextFormat(Qt::PlainText);
     auto *prev = Style::button("up", "Alteração anterior  ·  Shift+F7");
     auto *next = Style::button("down", "Próxima alteração  ·  F7");
     auto *close = Style::button("close", "Fechar  ·  Esc");
@@ -240,22 +253,39 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
     top->addWidget(prev);
     top->addWidget(next);
     top->addWidget(close);
-    layout->addLayout(top);
-    prev->setEnabled(false);
-    next->setEnabled(false);
+    layout->addWidget(toolbar);
+    prev->hide();
+    next->hide();
     QObject::connect(close, &QToolButton::clicked, dialog, &QDialog::reject);
     new QShortcut(QKeySequence("F7"), dialog, [next] { next->click(); });
     new QShortcut(QKeySequence("Shift+F7"), dialog, [prev] { prev->click(); });
 
-    auto *panes = new QHBoxLayout;
-    layout->addLayout(panes, 1);
+    auto *content = new QWidget;
+    auto *panes = new QHBoxLayout(content);
+    panes->setContentsMargins(0, 0, 0, 0);
+    panes->setSpacing(1);
+    layout->addWidget(content, 1);
+    auto *problem = new QLabel;
+    problem->setAlignment(Qt::AlignCenter);
+    problem->setWordWrap(true);
+    problem->setTextFormat(Qt::PlainText);
+    problem->hide();
+    layout->addWidget(problem, 1);
+    auto fail = [=](const QString &error) {
+        content->hide();
+        status->setText("Não foi possível comparar");
+        problem->setText(error);
+        problem->show();
+    };
     Session settings;
     settings.fontSize = fontSize;
     auto pane = [&](const Editor &original, const QString &color) {
         auto *column = new QVBoxLayout;
+        column->setSpacing(0);
         auto *heading = new QLabel;
         heading->setTextFormat(Qt::PlainText);
-        heading->setStyleSheet("font-weight:600; color:" + color + "; padding:5px");
+        heading->setStyleSheet("font-weight:600; color:" + color +
+                               "; background:#20242c; padding:8px 14px; border-bottom:1px solid #303640");
         auto title = heading->fontMetrics().elidedText(original.tab.title, Qt::ElideMiddle, 220);
         if (original.length()) {
             title += original.eolMode() == Editor::EolWindows ? "  ·  CRLF" : "  ·  LF";
@@ -274,7 +304,7 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
     auto *a = pane(left, "#efa3a3"), *b = pane(right, "#95d7ad");
     dialog->open();
     if (qMax(left.length(), right.length()) > maxBytes || qMax(left.lines(), right.lines()) > maxLines) {
-        status->setText("Compare até 8 MiB e 100 mil linhas por aba.");
+        fail("Compare até 8 MiB e 100 mil linhas por aba.");
         return;
     }
     auto *worker = new QFutureWatcher<Comparison>(dialog);
@@ -282,7 +312,7 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
         const auto result = worker->result();
         worker->deleteLater();
         if (!result.error.isEmpty()) {
-            status->setText(result.error);
+            fail(result.error);
             return;
         }
         fill(a, result.left, result.fullRows, QColor("#492b33"), QColor("#ff6578"));
@@ -309,7 +339,7 @@ void showComparison(QWidget *parent, const Editor &left, const Editor &right, in
                 pane->setFirstVisibleLine(qMax(0, changes[i] - 3));
             }
         };
-        for (auto *button : {prev, next}) button->setEnabled(result.changes.size() > 1);
+        for (auto *button : {prev, next}) button->setVisible(result.changes.size() > 1);
         QObject::connect(prev, &QToolButton::clicked, dialog, [jump] { jump(-1); });
         QObject::connect(next, &QToolButton::clicked, dialog, [jump] { jump(1); });
         jump(0);

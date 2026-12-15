@@ -44,7 +44,11 @@ sudo apt install libqt6widgets6 libqt6network6 qt6-svg-plugins libssl3t64 libpcr
 
 Execute `jot` ou `jot arquivo.json notas.txt`. Se a pasta `~/.local/bin` estiver fora do PATH, use `~/.local/bin/jot` ou abra pelo menu de aplicativos. Uma segunda invocação encaminha os arquivos à janela aberta. A interface usa Inter e JetBrains Mono quando disponíveis.
 
-**Paleta de comandos · em desenvolvimento para a 0.2.0**
+**Menus e paleta de comandos · em desenvolvimento para a 0.2.0**
+
+No rascunho vazio, comece a digitar ou clique em **Abrir arquivo** ou **Paleta de comandos**. O menu **Exibir** reúne a pasta atual, a quebra visual de linha e o tamanho da fonte.
+
+Clique com o botão direito em uma aba para fechá-la ou renomear um rascunho. Ao renomear, confirme com Enter ou cancele com Esc. O nome da aba fica guardado na sessão. Para criar um arquivo em disco, use Ctrl+S.
 
 Pressione `Ctrl+Shift+P` ou escolha **Paleta de comandos…** no menu. Busque por nome ou atalho. A ordem das palavras e os acentos são opcionais. Experimente `duplicadas linhas`, `formatar json`, `4 espacos` ou `diff` com outra aba aberta.
 

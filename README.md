@@ -52,7 +52,11 @@ For other distributions or architectures, see [building from source](docs/BUILD.
 
 ## Editing
 
-**Command palette · in development for 0.2.0**
+**Menus and command palette · in development for 0.2.0**
+
+In an empty draft, start typing or click **Abrir arquivo** to open a file or **Paleta de comandos** to run a command. The **Exibir** menu groups folder visibility, line wrapping and font size.
+
+Right-click a tab to close it or rename a draft. When renaming, press Enter to confirm or Esc to cancel. A draft name stays in the session. Press Ctrl+S to save to disk.
 
 Press `Ctrl+Shift+P` or choose **Paleta de comandos…** from the menu. Search by shortcut or by name in Portuguese. Accents and word order are optional. Try `duplicadas linhas`, `formatar json`, `4 espacos` or `diff` with another tab open.
 

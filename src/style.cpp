@@ -2,10 +2,15 @@
 
 #include <QApplication>
 #include <QHash>
+#include <QPushButton>
+#include <QStyle>
+#include <QLabel>
 #include <QToolButton>
 
 QIcon Style::icon(const QString &name, const QString &color) {
     static const QHash<QString, QString> strokes{
+        {"compare", "M4 4h16v16H4ZM12 4v16M7 9h2M15 14h2M16 13v2"},
+        {"view", "M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"},
         {"prompt", "M4 5l7 7-7 7M12 19h8"},
         {"replace", "M4 7h15l-4-4m4 14H4l4 4"},
         {"select", "M4 9V4h5M15 4h5v5M4 15v5h5M13 12l8 4-4 1-1 4Z"},
@@ -60,6 +65,52 @@ QToolButton *Style::button(const QString &name, const QString &tooltip) {
     return b;
 }
 
+namespace {
+QMessageBox::StandardButton message(QWidget *parent, const QString &title, const QString &detail,
+                                    QMessageBox::StandardButtons buttons, const QString &verb = {}) {
+    using Box = QMessageBox;
+    Box box(Box::NoIcon, title, title, buttons, parent, Qt::Dialog | Qt::FramelessWindowHint);
+    box.setTextFormat(Qt::PlainText);
+    box.setInformativeText(detail);
+    for (auto *label : box.findChildren<QLabel *>()) label->setTextFormat(Qt::PlainText);
+    auto labelButton = [&box](Box::StandardButton id, const QString &label, const QString &role) {
+        if (auto *button = box.button(id)) {
+            button->setText(label);
+            button->setObjectName(role);
+            button->style()->unpolish(button);
+            button->style()->polish(button);
+            button->setCursor(Qt::PointingHandCursor);
+        }
+    };
+    labelButton(Box::Ok, "OK", "primary");
+    labelButton(Box::Cancel, "Cancelar", "cancel");
+    labelButton(Box::Save, "Salvar", "primary");
+    labelButton(Box::Discard, "Descartar", "discard");
+    labelButton(Box::Yes, verb, "primary");
+    const auto safe = buttons.testFlag(Box::Cancel) ? Box::Cancel : Box::Ok;
+    box.setEscapeButton(safe);
+    box.setDefaultButton(safe);
+    box.exec();
+    return box.standardButton(box.clickedButton());
+}
+}
+
+void Style::notice(QWidget *parent, const QString &title, const QString &detail) {
+    message(parent, title, detail, QMessageBox::Ok);
+}
+
+bool Style::confirm(QWidget *parent, const QString &title, const QString &detail, const QString &verb) {
+    return message(parent, title, detail, QMessageBox::Yes | QMessageBox::Cancel, verb) == QMessageBox::Yes;
+}
+
+QMessageBox::StandardButton Style::confirmClose(QWidget *parent, const QString &name, bool draft) {
+    const QString detail = draft
+        ? "Se descartar, o rascunho será removido da sessão."
+        : "Se descartar, você perderá as alterações desta aba. O arquivo em disco permanecerá intacto.";
+    return message(parent, "Salvar “" + name + "” antes de fechar?", detail,
+                   QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+}
+
 void Style::apply(QApplication &app) {
     app.setStyle("Fusion");
     QFont font;
@@ -79,6 +130,7 @@ void Style::apply(QApplication &app) {
     palette.setColor(QPalette::HighlightedText, Qt::white);
     app.setPalette(palette);
     app.setStyleSheet(R"(
+        #compareBar {background:#14171c; border-bottom:1px solid #292d35}
         #header, #footer {background:#14171c}
         #header {border-bottom:1px solid #292d35}
         #footer {border-top:1px solid #292d35}
@@ -89,11 +141,15 @@ void Style::apply(QApplication &app) {
         QToolButton:pressed {background:#343b48}
         #quit:hover {background:#85393e}
         QToolButton::menu-indicator {image:none}
-        #tabs::tab {height:43px; min-width:90px; max-width:180px; padding:0 12px;
+        #tabs::tab {height:43px; min-width:128px; max-width:180px; padding:0 12px;
             border:0; border-right:1px solid #292e37; color:#96a0af; background:#14171c}
         #tabs::tab:hover {background:#1c2027;color:#dfe4ec}
         #tabs::tab:selected {height:41px; background:#20242c; border-top:2px solid #ffb270; color:#f1f4fa}
         #tabs::scroller {width:24px}
+        #draftHints QToolButton {text-align:left; padding-left:9px; color:#9daabe}
+        #draftHints QToolButton:hover {color:#edf1f8; background:#242932}
+        #draftHints QLabel {font-size:11px; color:#acb7c9; background:#20242c;
+            border:1px solid #363d49; padding:2px 6px; border-radius:4px}
         #footer QLabel, #footer QToolButton {font-size:12px;color:#98a4b7}
         #footer QToolButton {padding:4px 6px}
         #footer QToolButton:hover {color:#eef3ff}
@@ -101,6 +157,7 @@ void Style::apply(QApplication &app) {
         QSplitter::handle {background:#292e37}
         QSplitter::handle:hover, QSplitter::handle:pressed {background:#cb935e}
         #directory {font-weight:600;color:#dce2ed;text-align:left;padding-left:5px}
+        #folderHint {font-size:12px; color:#96a3b8}
         #sidebar QListView {background:transparent; border:0;outline:0; color:#aeb8ca}
         #sidebar QListView::item {height:33px; border-radius:5px; padding:0 8px 0 19px}
         #sidebar QListView::item:selected {background:#282e39;color:#e2e8f1}
@@ -113,6 +170,7 @@ void Style::apply(QApplication &app) {
         #lineRange {color:#99a6ba}
         #jump {background:#ffb270;color:#211a17;font-weight:600}
         #jump:hover {background:#ffc796}
+        #jump:disabled {background:#303640;color:#98a4b7}
         #goBar, #findBar {background:#1c2027; border-bottom:1px solid #303640}
         #findBar QToolButton:checked {background:#3d3530;color:#ffbc7c;border:1px solid #896848}
         QLineEdit {border:1px solid #434a59; background:#14181e; padding:5px 8px; border-radius:5px}
@@ -124,9 +182,21 @@ void Style::apply(QApplication &app) {
         #commandRule {background:#363d49}
         #commandFooter {border-top:1px solid #353c47}
         #commandFooter QLabel {font-size:11px; color:#a2adbf}
+        QMessageBox {background:#21252d; border:1px solid #464e5b}
+        QMessageBox QLabel {color:#b9c3d3; padding:2px 8px 10px 4px; min-width:300px}
+        QMessageBox #qt_msgbox_label {font-size:15px;font-weight:600;color:#f3f5fa;padding:8px 8px 4px 4px}
+        QMessageBox QPushButton {color:#dce2ed; background:#2c323d; border:1px solid #434b59;
+            font-weight:500; min-width:64px; padding:7px 12px; border-radius:5px}
+        QMessageBox QPushButton:hover {background:#394150}
+        QMessageBox #primary {color:#211a17;background:#ffb270;border-color:#ffb270;font-weight:600}
+        QMessageBox #primary:hover {background:#ffc796}
+        QMessageBox #discard {color:#ffa4a4;background:transparent;border-color:transparent}
+        QMessageBox #discard:hover {background:#482d35}
+        QMessageBox QPushButton:focus {border-color:#ffb270}
         QMenu {border:1px solid #3b414c; border-radius:7px; background:#21252d; padding:5px}
-        QMenu::item {padding:6px 22px 6px 12px; border-radius:4px}
-        QMenu::item:selected {background:#343c49}
+        QMenu::item {padding:7px 21px 7px 7px; border-radius:4px}
+        QMenu::item:selected {background:#363f4e;color:white}
+        QMenu::item:disabled {color:#909cb0}
         QMenu::separator {background:#363c47; height:1px; margin:5px}
         QToolTip {background:#282e38; color:#e4e9f0; border:1px solid #454d5a; padding:5px}
         QScrollBar {border:none;background:transparent}

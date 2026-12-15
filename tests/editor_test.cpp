@@ -207,7 +207,7 @@ private slots:
         showComparison(&parent, a, b, 15);
         auto *dialog = parent.findChild<QDialog *>();
         QVERIFY(dialog);
-        auto *status = dialog->findChild<QLabel *>();
+        auto *status = dialog->findChild<QLabel *>("compareStatus");
         QTRY_COMPARE(status->text(), QString("Alteração 1 de 2"));
         const auto panes = dialog->findChildren<QsciScintilla *>();
         QCOMPARE(panes.size(), 2);
@@ -226,6 +226,22 @@ private slots:
         QTRY_COMPARE(panes[1]->firstVisibleLine(), 10);
         panes[1]->setFirstVisibleLine(20);
         QTRY_COMPARE(panes[0]->firstVisibleLine(), 20);
+        dialog->close();
+    }
+
+    void compareEmpty() {
+        QWidget parent;
+        Editor a({}, {}), b({}, {});
+        showComparison(&parent, a, b, 15);
+        auto *dialog = parent.findChild<QDialog *>();
+        QVERIFY(dialog);
+        auto *status = dialog->findChild<QLabel *>("compareStatus");
+        QVERIFY(status);
+        QTRY_COMPARE(status->text(), QString("Os textos são idênticos."));
+        int visible = 0;
+        for (auto *button : dialog->findChildren<QToolButton *>())
+            if (button->isVisible()) ++visible;
+        QCOMPARE(visible, 1);
         dialog->close();
     }
 
@@ -1130,6 +1146,127 @@ private slots:
         }
     }
 
+    void draftUi() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *draft = window.current();
+        auto *hints = window.findChild<QWidget *>("draftHints");
+        auto *name = window.findChild<QLineEdit *>("draftName");
+        QVERIFY(hints && hints->isVisible());
+        auto *shortcut = hints->findChildren<QToolButton *>().last();
+        QTest::mouseClick(shortcut, Qt::LeftButton);
+        auto *query = window.findChild<QLineEdit *>("commandQuery");
+        QVERIFY(query->hasFocus());
+        QTest::keyClick(query, Qt::Key_Escape);
+        QTest::keyClicks(draft, "abc");
+        QVERIFY(!hints->isVisible());
+        draft->setSelection(0, 0, 0, 2);
+        QTest::keyClick(draft, Qt::Key_F2);
+        QVERIFY(name && name->hasFocus());
+        QCOMPARE(name->selectedText(), draft->tab.title);
+        name->setText("   ");
+        QTest::keyClick(name, Qt::Key_Return);
+        QVERIFY(name->isVisible());
+        QTest::keyClick(name, Qt::Key_Escape);
+        QCOMPARE(draft->tab.title, QString("Rascunho 1"));
+        QTest::keyClick(draft, Qt::Key_F2);
+        name->setText("  Café & leite  ");
+        QTest::keyClick(name, Qt::Key_Return);
+        QCOMPARE(draft->tab.title, QString("Café & leite"));
+        QCOMPARE(draft->selectedText(), QString("ab"));
+        QVERIFY(draft->hasFocus());
+        QTest::keyClick(draft, Qt::Key_F2);
+        name->setText("descartar");
+        QTest::keyClick(name, Qt::Key_N, Qt::ControlModifier);
+        QVERIFY(!name->isVisible());
+        QCOMPARE(draft->tab.title, QString("Café & leite"));
+        QVERIFY(hints->isVisible());
+        QTest::keyClick(window.current(), Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(window.current(), draft);
+        QVERIFY(!hints->isVisible());
+
+        const auto dest = qEnvironmentVariable("JOT_SCREENSHOTS");
+        QTimer::singleShot(0, &window, [dest] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            if (!dest.isEmpty()) box->grab().save(dest + "/close-draft.png");
+            const bool safe = box->defaultButton() == box->button(QMessageBox::Cancel) &&
+                              box->escapeButton() == box->button(QMessageBox::Cancel);
+            const bool localized = box->button(QMessageBox::Discard)->text() == "Descartar";
+            QTest::keyClick(box, Qt::Key_Escape);
+            QVERIFY(safe && localized);
+        });
+        QTest::keyClick(draft, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(window.current(), draft);
+        QCOMPARE(draft->text(), QString("abc"));
+        QVERIFY(window.close());
+        Window restored(dir.path());
+        QVERIFY(restored.start());
+        QCOMPARE(restored.current()->tab.title, QString("Café & leite"));
+    }
+
+    void menuAccess() {
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *menu = window.findChild<QMenu *>("mainMenu");
+        auto *list = window.findChild<QListWidget *>("commandResults");
+        QVERIFY(menu && list);
+        QTest::keyClick(window.current(), Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+        for (auto *act : window.actions()) {
+            if (act->shortcut().isEmpty() || menu->actions().contains(act)) continue;
+            const auto results = list->findItems(act->text(), Qt::MatchEndsWith);
+            QVERIFY2(!results.isEmpty(), qPrintable(act->text()));
+        }
+        QTest::keyClick(window.findChild<QLineEdit *>("commandQuery"), Qt::Key_Escape);
+        auto *first = window.current();
+        QTest::keyClick(first, Qt::Key_N, Qt::ControlModifier);
+        auto *tabs = window.findChild<QTabBar *>();
+        QVERIFY(window.current() != first);
+        QList<QKeySequence> keys;
+        QTimer::singleShot(0, &window, [&keys] {
+            auto *context = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QVERIFY(context);
+            for (auto *act : context->actions()) keys.append(act->shortcut());
+            context->close();
+        });
+        tabs->customContextMenuRequested(tabs->tabRect(0).center());
+        QCOMPARE(window.current(), first);
+        QVERIFY(keys.contains(QKeySequence("F2")));
+        QVERIFY(keys.contains(QKeySequence("Ctrl+W")));
+    }
+
+    void emptyFolder() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("a.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QTemporaryDir session;
+        Window window(session.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+        auto *hint = window.findChild<QLabel *>("folderHint");
+        QVERIFY(hint && hint->isVisible());
+        window.open({path});
+        QTRY_VERIFY(!hint->isVisible());
+        auto *hints = window.findChild<QWidget *>("draftHints");
+        QVERIFY(!hints->isVisible());
+        QVERIFY(file.remove());
+        QTRY_VERIFY(hint->isVisible());
+        QVERIFY(hint->text().contains("vazia"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QTRY_VERIFY(!hint->isVisible());
+    }
+
     void render() {
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkdir("Loja"));
@@ -1172,6 +1309,19 @@ private slots:
             if (!dest.isEmpty()) QVERIFY(window.grab().save(dest + "/" + name + ".png"));
         };
         capture("blank");
+        QTest::keyClick(window.current(), Qt::Key_F2);
+        capture("rename");
+        QTest::keyClick(window.findChild<QLineEdit *>("draftName"), Qt::Key_Escape);
+        QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+        capture("no-folder");
+        QTest::keyClick(window.current(), Qt::Key_B, Qt::ControlModifier);
+        if (const auto dest = qEnvironmentVariable("JOT_SCREENSHOTS"); !dest.isEmpty()) {
+            auto *menu = window.findChild<QMenu *>("mainMenu");
+            menu->popup(window.mapToGlobal(QPoint(300, 48)));
+            QTest::qWait(40);
+            QVERIFY(menu->grab().save(dest + "/menu.png"));
+            menu->hide();
+        }
         window.open({path});
         window.current()->setCursorPosition(6, 17);
         capture("jot");

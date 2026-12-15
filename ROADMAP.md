@@ -2,7 +2,7 @@
 
 O Jot é um editor de texto leve para Linux. A prioridade é abrir arquivos grandes, trabalhar com texto e dados e retomar rascunhos sem precisar salvar cada um em disco.
 
-A [versão 0.1.0](https://github.com/bergaminrafael/jot/releases/tag/v0.1.0) já está disponível para Linux x86_64. **A paleta de comandos já está disponível na versão de desenvolvimento da 0.2.0.** O próximo passo é experimentá-la no uso diário antes de decidir quais ações precisam continuar nos menus.
+A [versão 0.1.0](https://github.com/bergaminrafael/jot/releases/tag/v0.1.0) já está disponível para Linux x86_64. **A versão de desenvolvimento da 0.2.0 já inclui a paleta de comandos e os menus revisados.** O próximo passo é a busca de abas e arquivos recentes com `Ctrl+P`.
 
 Os itens marcados já foram verificados. Os atalhos dos recursos futuros são propostas. Para consultar o que já funciona, veja o [guia de uso](README.pt-BR.md).
 
@@ -25,7 +25,7 @@ O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir 
 
 - [x] Abrir a paleta com `Ctrl+Shift+P`. Filtrar ações pelo nome, mostrar os atalhos e permitir navegar, executar e cancelar pelo teclado.
 - [x] Compartilhar as ações entre paleta, menus e atalhos para que os três caminhos tenham o mesmo comportamento.
-- [ ] **Depois de validar a paleta**, revisar menus, diálogos e estados vazios. Antes de retirar uma ação do menu, conferir que ela continua acessível pela paleta.
+- [x] Revisar menus, diálogos e estados vazios após validar a paleta. Conferir que os comandos retirados do menu principal continuam acessíveis pela paleta e pelos atalhos.
 
 ### Navegação e edição
 

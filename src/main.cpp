@@ -9,7 +9,6 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
-#include <QMessageBox>
 #include <QStandardPaths>
 
 int main(int argc, char **argv) {
@@ -36,7 +35,7 @@ int main(int argc, char **argv) {
     const auto root = QDir(state).filePath(app.applicationName());
 #endif
     if (root.isEmpty() || !QDir().mkpath(root)) {
-        QMessageBox::critical(nullptr, "Jot", "Não foi possível criar a pasta da sessão.");
+        Style::notice(nullptr, "Falha ao iniciar o Jot", "Não foi possível criar a pasta da sessão.");
         return 1;
     }
     QLockFile lock(root + "/jot.lock");
@@ -49,7 +48,7 @@ int main(int argc, char **argv) {
             client.write(QJsonDocument(QJsonArray::fromStringList(paths)).toJson(QJsonDocument::Compact) + '\n');
             if (client.waitForBytesWritten(1000)) return 0;
         }
-        QMessageBox::warning(nullptr, "Jot", "Não foi possível acessar a sessão em uso.");
+        Style::notice(nullptr, "Jot já está aberto", "Não foi possível acessar a sessão em uso.");
         return 1;
     }
     Window window(root);
