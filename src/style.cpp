@@ -134,7 +134,7 @@ void Style::apply(QApplication &app) {
         #header, #footer {background:#14171c}
         #header {border-bottom:1px solid #292d35}
         #footer {border-top:1px solid #292d35}
-        #brand {font-weight:650; font-size:16px; color:#f2efe9}
+        #brand {font-weight:650; font-size:16px; color:#a0a8b6}
         #divider {background:#30353e}
         QToolButton {border:0; border-radius:5px; color:#a8b2c1; padding:0; background:transparent}
         QToolButton:hover, QToolButton:checked {background:#292f39;color:#e4e9f1}
