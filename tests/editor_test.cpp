@@ -20,6 +20,7 @@
 #include <QFileSystemModel>
 #include <QLabel>
 #include <QTabBar>
+#include <QTextEdit>
 #include <QToolButton>
 #include <QTemporaryDir>
 #include <QTest>
@@ -945,14 +946,14 @@ private slots:
         editor->setText("minha edição");
         external("segunda versão");
         QTRY_VERIFY(notice->isVisible());
-        auto reply = [&](QMessageBox::StandardButton button) {
+        auto reply = [&](const QString &button) {
             QTimer::singleShot(0, &window, [button] {
-                auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                auto *box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
                 QVERIFY(box);
-                box->button(button)->click();
+                box->findChild<QPushButton *>(button)->click();
             });
         };
-        reply(QMessageBox::Cancel);
+        reply("cancel");
         reload->click();
         QCOMPARE(editor->data(), QByteArray("minha edição"));
         QVERIFY(notice->isVisible());
@@ -961,7 +962,7 @@ private slots:
         QVERIFY(editor->tab.modified);
         window.activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        reply(QMessageBox::Cancel);
+        reply("cancel");
         QTest::keyClick(editor, Qt::Key_S, Qt::ControlModifier);
         FileData disk;
         QString error;
@@ -974,7 +975,7 @@ private slots:
         QVERIFY(reload->text().contains("Salvar como"));
         external("\xef\xbb\xbf" "olá\r\nlinha\r\n");
         QTRY_COMPARE(reload->text(), QString("Recarregar"));
-        reply(QMessageBox::Yes);
+        reply("primary");
         reload->click();
         QVERIFY(!notice->isVisible());
         QCOMPARE(editor->data(), QByteArray("olá\r\nlinha\r\n"));
@@ -991,7 +992,7 @@ private slots:
         external(QByteArray("a\0b", 3));
         QTRY_VERIFY(notice->isVisible());
         const auto local = editor->data();
-        reply(QMessageBox::Ok);
+        reply("primary");
         reload->click();
         QCOMPARE(editor->data(), local);
         QVERIFY(notice->isVisible());
@@ -1019,12 +1020,12 @@ private slots:
         e->setText("local");
         write("externo");
         QTimer::singleShot(0, &window, [&] {
-            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-            QVERIFY(box && box->button(QMessageBox::Yes));
+            auto *box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(box && box->findChild<QPushButton *>("primary"));
             write("nova versão");
-            box->button(QMessageBox::Yes)->click();
+            box->findChild<QPushButton *>("primary")->click();
             QTimer::singleShot(0, &window, [] {
-                auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                auto *warning = qobject_cast<QDialog *>(QApplication::activeModalWidget());
                 QVERIFY(warning);
                 warning->accept();
             });
@@ -1104,7 +1105,7 @@ private slots:
         QVERIFY(SessionStore(dir.path()).save(session, error));
         Window restored(dir.path());
         QTimer::singleShot(0, &restored, [] {
-            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            auto *box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(box);
             box->accept();
         });
@@ -1222,14 +1223,13 @@ private slots:
 
         const auto dest = qEnvironmentVariable("JOT_SCREENSHOTS");
         QTimer::singleShot(0, &window, [dest] {
-            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            auto *box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(box);
             if (!dest.isEmpty()) box->grab().save(dest + "/close-draft.png");
-            const bool safe = box->defaultButton() == box->button(QMessageBox::Cancel) &&
-                              box->escapeButton() == box->button(QMessageBox::Cancel);
-            const bool localized = box->button(QMessageBox::Discard)->text() == "Descartar";
             QTest::keyClick(box, Qt::Key_Escape);
-            QVERIFY(safe && localized);
+            QVERIFY(box->findChild<QPushButton *>("cancel")->isDefault());
+            QCOMPARE(box->findChild<QPushButton *>("discard")->text(), QString("Descartar"));
+            QVERIFY(box->findChild<QTextEdit *>()->toPlainText().startsWith("Café & leite\n"));
         });
         QTest::keyClick(draft, Qt::Key_W, Qt::ControlModifier);
         QCOMPARE(window.current(), draft);
@@ -1238,6 +1238,39 @@ private slots:
         Window restored(dir.path());
         QVERIFY(restored.start());
         QCOMPARE(restored.current()->tab.title, QString("Café & leite"));
+    }
+
+    void confirmationUi() {
+        const QString name = "relatorio_processamento_vendas.py";
+        const auto dest = qEnvironmentVariable("JOT_SCREENSHOTS");
+        auto inspect = [&](const QString &file, const QString &action) {
+            QTimer::singleShot(0, qApp, [=] {
+                auto *box = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                QVERIFY(box);
+                auto *title = box->findChild<QLabel *>("messageTitle");
+                auto *body = box->findChild<QTextEdit *>("messageBody");
+                auto *discard = box->findChild<QPushButton *>("discard");
+                auto *cancel = box->findChild<QPushButton *>("cancel");
+                auto *save = box->findChild<QPushButton *>("primary");
+                if (!dest.isEmpty())
+                    box->grab().save(dest + (file == name ? "/close-file.png" : "/close-long.png"));
+                if (action.isEmpty()) QTest::keyClick(box, Qt::Key_Return);
+                else if (auto *button = box->findChild<QPushButton *>(action)) button->click();
+                else box->reject();
+                QVERIFY(title && body && discard && cancel && save);
+                QVERIFY(title->fontMetrics().horizontalAdvance(title->text()) <= title->contentsRect().width());
+                QVERIFY(body->toPlainText().startsWith(file + "\n"));
+                QVERIFY(body->document()->idealWidth() <= body->viewport()->width() + 1);
+                QCOMPARE(body->verticalScrollBar()->maximum(), 0);
+                QVERIFY(discard->icon().isNull() && cancel->icon().isNull() && save->icon().isNull());
+                QVERIFY(discard->geometry().right() < cancel->x());
+                QVERIFY(cancel->geometry().right() < save->x());
+            });
+            return Style::confirmClose(nullptr, file, false);
+        };
+        QCOMPARE(inspect(name, {}), QMessageBox::Cancel);
+        QCOMPARE(inspect(name, "primary"), QMessageBox::Save);
+        QCOMPARE(inspect(QString(220, 'x') + "_<&>.txt", "discard"), QMessageBox::Discard);
     }
 
     void menuAccess() {

@@ -3,7 +3,8 @@
 #include <QApplication>
 #include <QHash>
 #include <QPushButton>
-#include <QStyle>
+#include <QTextEdit>
+#include <QVBoxLayout>
 #include <QLabel>
 #include <QToolButton>
 
@@ -68,49 +69,91 @@ QToolButton *Style::button(const QString &name, const QString &tooltip) {
 }
 
 namespace {
-QMessageBox::StandardButton message(QWidget *parent, const QString &title, const QString &detail,
-                                    QMessageBox::StandardButtons buttons, const QString &verb = {}) {
-    using Box = QMessageBox;
-    Box box(Box::NoIcon, title, title, buttons, parent, Qt::Dialog | Qt::FramelessWindowHint);
-    box.setTextFormat(Qt::PlainText);
-    box.setInformativeText(detail);
-    for (auto *label : box.findChildren<QLabel *>()) label->setTextFormat(Qt::PlainText);
-    auto labelButton = [&box](Box::StandardButton id, const QString &label, const QString &role) {
-        if (auto *button = box.button(id)) {
-            button->setText(label);
-            button->setObjectName(role);
-            button->style()->unpolish(button);
-            button->style()->polish(button);
-            button->setCursor(Qt::PointingHandCursor);
-        }
+using Box = QMessageBox;
+
+Box::StandardButton message(QWidget *parent, const QString &title, const QString &detail,
+                            Box::StandardButton action, const QString &verb, const QString &name = {}) {
+    // Standard message boxes inherit button icons, order and sizing from the platform theme.
+    QDialog dialog(parent, Qt::Dialog | Qt::FramelessWindowHint);
+    dialog.setObjectName("message");
+    dialog.setWindowTitle(title);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(22, 20, 22, 18);
+    layout->setSpacing(0);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+
+    auto *heading = new QLabel(title);
+    heading->setObjectName("messageTitle");
+    heading->setTextFormat(Qt::PlainText);
+    layout->addWidget(heading);
+    layout->addSpacing(10);
+
+    // Wrap unbroken filenames and paths. Long error reports scroll independently of the actions.
+    auto *body = new QTextEdit;
+    body->setObjectName("messageBody");
+    body->setReadOnly(true);
+    body->setFocusPolicy(Qt::NoFocus);
+    body->setFrameShape(QFrame::NoFrame);
+    body->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    body->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    body->setFixedWidth(376);
+    layout->addWidget(body);
+    body->ensurePolished();
+    body->document()->setDocumentMargin(0);
+    if (!name.isEmpty()) {
+        auto cursor = body->textCursor();
+        QTextCharFormat file;
+        file.setForeground(Theme::iris);
+        file.setFontWeight(QFont::Medium);
+        cursor.insertText(name, file);
+        QTextBlockFormat paragraph;
+        paragraph.setTopMargin(5);
+        cursor.insertBlock(paragraph, QTextCharFormat());
+        cursor.insertText(detail);
+    } else {
+        body->setPlainText(detail);
+    }
+    body->document()->setTextWidth(body->width());
+    body->setFixedHeight(qMin(220, qCeil(body->document()->size().height())));
+    layout->addSpacing(24);
+
+    auto *actions = new QHBoxLayout;
+    layout->addLayout(actions);
+    actions->setSpacing(8);
+    auto button = [&](Box::StandardButton id, const QString &label, const QString &role) {
+        auto *b = new QPushButton(label);
+        b->setObjectName(role);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setAutoDefault(false);
+        actions->addWidget(b);
+        QObject::connect(b, &QPushButton::clicked, &dialog, [&dialog, id] { dialog.done(id); });
+        return b;
     };
-    labelButton(Box::Ok, "OK", "primary");
-    labelButton(Box::Cancel, "Cancelar", "cancel");
-    labelButton(Box::Save, "Salvar", "primary");
-    labelButton(Box::Discard, "Descartar", "discard");
-    labelButton(Box::Yes, verb, "primary");
-    const auto safe = buttons.testFlag(Box::Cancel) ? Box::Cancel : Box::Ok;
-    box.setEscapeButton(safe);
-    box.setDefaultButton(safe);
-    box.exec();
-    return box.standardButton(box.clickedButton());
+    if (action == Box::Save) button(Box::Discard, "Descartar", "discard");
+    actions->addStretch();
+    auto *cancel = action == Box::Ok ? nullptr : button(Box::Cancel, "Cancelar", "cancel");
+    auto *primary = button(action, verb, "primary");
+    auto *safe = cancel ? cancel : primary;
+    safe->setDefault(true);
+    safe->setFocus();
+    const int result = dialog.exec();
+    return result == QDialog::Rejected ? Box::Cancel : static_cast<Box::StandardButton>(result);
 }
 }
 
 void Style::notice(QWidget *parent, const QString &title, const QString &detail) {
-    message(parent, title, detail, QMessageBox::Ok);
+    message(parent, title, detail, QMessageBox::Ok, "OK");
 }
 
 bool Style::confirm(QWidget *parent, const QString &title, const QString &detail, const QString &verb) {
-    return message(parent, title, detail, QMessageBox::Yes | QMessageBox::Cancel, verb) == QMessageBox::Yes;
+    return message(parent, title, detail, QMessageBox::Yes, verb) == QMessageBox::Yes;
 }
 
 QMessageBox::StandardButton Style::confirmClose(QWidget *parent, const QString &name, bool draft) {
     const QString detail = draft
         ? "Se descartar, o rascunho será removido da sessão."
-        : "Se descartar, você perderá as alterações desta aba. O arquivo em disco permanecerá intacto.";
-    return message(parent, "Salvar “" + name + "” antes de fechar?", detail,
-                   QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+        : "Se descartar, você perderá as alterações desta aba.";
+    return message(parent, "Salvar antes de fechar?", detail, QMessageBox::Save, "Salvar", name);
 }
 
 void Style::apply(QApplication &app) {
@@ -191,17 +234,17 @@ void Style::apply(QApplication &app) {
         #commandRule {background:@highlightMed}
         #commandFooter {border-top:1px solid @highlightMed}
         #commandFooter QLabel {font-size:11px; color:@subtle}
-        QMessageBox {background:@overlay; border:1px solid @highlightHigh}
-        QMessageBox QLabel {color:@text; padding:2px 8px 10px 4px; min-width:300px}
-        QMessageBox #qt_msgbox_label {font-size:15px;font-weight:600;color:@text;padding:8px 8px 4px 4px}
-        QMessageBox QPushButton {color:@text; background:@surface; border:1px solid @highlightMed;
-            font-weight:500; min-width:64px; padding:7px 12px; border-radius:5px}
-        QMessageBox QPushButton:hover {background:@highlightMed}
-        QMessageBox #primary {color:@base;background:@rose;border-color:@rose;font-weight:600}
-        QMessageBox #primary:hover {background:@iris}
-        QMessageBox #discard {color:@love;background:transparent;border-color:transparent}
-        QMessageBox #discard:hover {background:@dangerBg}
-        QMessageBox QPushButton:focus {border-color:@rose}
+        #message {background:@surface; border:1px solid @highlightMed}
+        #messageTitle {color:@text; font-size:16px; font-weight:600}
+        #messageBody {color:@subtle; background:transparent; border:none}
+        #message QPushButton {color:@text; background:@overlay; border:1px solid @highlightMed;
+            font-family:Inter, "Noto Sans", sans-serif; font-size:13px; font-weight:500; min-width:56px; padding:7px 13px; border-radius:6px}
+        #message QPushButton:hover {background:@highlightMed}
+        #message #primary {color:@base;background:@rose;border-color:@rose;font-weight:600}
+        #message #primary:hover {background:@iris}
+        #message #discard {color:@love;background:transparent;border-color:transparent;padding:7px 5px}
+        #message #discard:hover {background:@dangerBg}
+        #message QPushButton:focus {border-color:@iris}
         QMenu {border:1px solid @highlightHigh; border-radius:7px; background:@surface; padding:5px}
         QMenu::item {padding:7px 21px 7px 7px; border-radius:4px}
         QMenu::item:selected {background:@highlightMed;color:@text}
