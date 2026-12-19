@@ -2,7 +2,7 @@
 
 O Jot é um editor de texto leve para Linux. A prioridade é abrir arquivos grandes, trabalhar com texto e dados e retomar rascunhos sem precisar salvar cada um em disco.
 
-A [versão 0.1.0](https://github.com/bergaminrafael/jot/releases/tag/v0.1.0) já está disponível para Linux x86_64. **A versão 0.1.1 em desenvolvimento inclui a paleta de comandos, os menus revisados e o tema Rosé Pine.** O próximo passo é a busca de abas e arquivos recentes com `Ctrl+P`.
+A [versão mais recente](https://github.com/bergaminrafael/jot/releases/latest) está disponível para Linux x86_64. A [0.1.1](https://github.com/bergaminrafael/jot/releases/tag/v0.1.1) trouxe a paleta de comandos, os menus revisados e o tema Rosé Pine. **A 0.1.2 corrige os diálogos e as fontes em desktops com tema GTK.** O próximo passo é a busca de abas e arquivos recentes com `Ctrl+P`.
 
 Os itens marcados já foram verificados. Os atalhos dos recursos futuros são propostas. Para consultar o que já funciona, veja o [guia de uso](README.pt-BR.md).
 
@@ -25,6 +25,12 @@ O [guia de compilação e publicação](docs/BUILD.md) descreve como reproduzir 
 - [x] Compartilhar as ações entre paleta, menus e atalhos para que os três caminhos tenham o mesmo comportamento.
 - [x] Revisar menus, diálogos e estados vazios após validar a paleta. Conferir que os comandos retirados do menu principal continuam acessíveis pela paleta e pelos atalhos.
 - [x] Aplicar a variante principal do Rosé Pine à interface, ao realce de sintaxe e à comparação de arquivos.
+
+## 0.1.2 — Correções visuais com tema GTK
+
+- [x] Manter o título, o nome do arquivo e a ordem dos botões legíveis nos diálogos de confirmação, sem ícones herdados do sistema, inclusive com nomes longos.
+- [x] Usar a mesma fonte em menus, botões, rótulos e listas quando o tema GTK do Qt aplica a fonte do sistema.
+- [x] Repetir a suíte do editor com o tema GTK ativo sempre que houver uma sessão gráfica.
 
 ## 0.2.0 — Produtividade
 

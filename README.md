@@ -6,7 +6,7 @@ Jot is a small Linux text editor for drafts, logs, and structured text. Paste so
 
 ![Jot editing a JSON file beside an untitled draft](docs/jot.png)
 
-The screenshot shows the development build of Jot 0.1.1 with the [Rosé Pine](https://rosepinetheme.com/en/palette/) theme.
+The screenshot shows Jot with the [Rosé Pine](https://rosepinetheme.com/en/palette/) theme.
 
 The interface is in Brazilian Portuguese. Jot uses Qt 6 and a patched QScintilla. It runs on Wayland and X11.
 
@@ -54,7 +54,7 @@ For other distributions or architectures, see [building from source](docs/BUILD.
 
 ## Editing
 
-**Menus and command palette · in development for 0.1.1**
+**Menus and command palette · since 0.1.1**
 
 In an empty draft, start typing or click **Abrir arquivo** to open a file or **Paleta de comandos** to run a command. The **Exibir** menu groups folder visibility, line wrapping and font size.
 
