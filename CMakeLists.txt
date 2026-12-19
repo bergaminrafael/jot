@@ -68,4 +68,10 @@ if(BUILD_TESTING)
     target_link_libraries(editor_test PRIVATE jot_ui Qt6::Test)
     add_test(NAME editor COMMAND editor_test -platform offscreen)
     set_tests_properties(editor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORMTHEME=;QT_QPA_PLATFORMTHEME_QT6=")
+    # Repeat the editor suite with the GTK platform theme used by many desktops. GTK needs a
+    # desktop session, so the run is skipped without one, including in the CI build.
+    add_test(NAME editor_gtk3 COMMAND sh -c "[ -n \"$WAYLAND_DISPLAY$DISPLAY\" ] || exit 77; exec \"$0\" -platform offscreen"
+             $<TARGET_FILE:editor_test>)
+    set_tests_properties(editor_gtk3 PROPERTIES SKIP_RETURN_CODE 77
+                         ENVIRONMENT "QT_QPA_PLATFORMTHEME=gtk3;QT_QPA_PLATFORMTHEME_QT6=gtk3")
 endif()

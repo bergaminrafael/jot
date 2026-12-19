@@ -1273,6 +1273,28 @@ private slots:
         QCOMPARE(inspect(QString(220, 'x') + "_<&>.txt", "discard"), QMessageBox::Discard);
     }
 
+    void platformFonts() {
+        // Platform themes such as gtk3 assign their own fonts per widget class.
+        QTemporaryDir dir;
+        Window window(dir.path());
+        QVERIFY(window.start());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto base = QApplication::font();
+        QCOMPARE(base.pixelSize(), 13);
+        for (const char *name : {"QMenu", "QMenuBar", "QLabel", "QPushButton", "QToolButton", "QCheckBox",
+                                 "QAbstractItemView", "QListView", "QHeaderView", "QStatusBar", "QTipLabel",
+                                 "QMessageBox", "QComboLineEdit", "QComboMenuItem", "QRadioButton"}) {
+            const auto font = QApplication::font(name);
+            QVERIFY2(font.pixelSize() == base.pixelSize() && font.families() == base.families(), name);
+        }
+        auto *keep = window.findChild<QToolButton *>("keepLocal");
+        auto *menu = window.findChild<QMenu *>("mainMenu");
+        QVERIFY(keep && menu);
+        QCOMPARE(keep->font().pixelSize(), base.pixelSize());
+        QCOMPARE(menu->font().pixelSize(), base.pixelSize());
+    }
+
     void menuAccess() {
         QTemporaryDir dir;
         Window window(dir.path());

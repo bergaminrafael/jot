@@ -22,7 +22,7 @@ The QScintilla build verifies the pinned upstream archive, applies the [accessib
 
 ## Test and benchmark
 
-CTest exercises external file changes, conflicting saves, recovery after interrupting writes to session files and the session index, keyboard and mouse editing, folder navigation, search, formatting, line transforms, synchronized comparison, single-instance forwarding and restart after a forced termination. The tests use temporary directories. Run the benchmark separately.
+CTest exercises external file changes, conflicting saves, recovery after interrupting writes to session files and the session index, keyboard and mouse editing, folder navigation, search, formatting, line transforms, synchronized comparison, single-instance forwarding and restart after a forced termination. The tests use temporary directories. In a desktop session, `editor_gtk3` repeats the editor suite with Qt’s GTK platform theme, which can change fonts and dialog buttons. It is skipped without `WAYLAND_DISPLAY` or `DISPLAY`. Run the benchmark separately.
 
 ```bash
 cmake --build build --target jot_bench

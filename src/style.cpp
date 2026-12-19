@@ -1,6 +1,7 @@
 #include "style.h"
 
 #include <QApplication>
+#include <QEvent>
 #include <QHash>
 #include <QPushButton>
 #include <QTextEdit>
@@ -156,12 +157,41 @@ QMessageBox::StandardButton Style::confirmClose(QWidget *parent, const QString &
     return message(parent, "Salvar antes de fechar?", detail, QMessageBox::Save, "Salvar", name);
 }
 
+namespace {
+// Platform themes such as gtk3 assign the desktop font to these widget classes, which mixes
+// sizes in rows that combine labels, buttons and fields. Every class uses the interface font.
+void pinFonts() {
+    static const char *const classes[] = {
+        "QMenu", "QMenuBar", "QMenuItem", "QLabel", "QPushButton", "QToolButton", "QCheckBox",
+        "QRadioButton", "QAbstractItemView", "QListView", "QHeaderView", "QListBox", "QStatusBar",
+        "QTipLabel", "QMessageBox", "QComboLineEdit", "QComboMenuItem", "QMdiSubWindowTitleBar",
+        "QDockWidgetTitle", "QSmallFont", "QMiniFont"};
+    const auto font = QApplication::font();
+    for (const char *name : classes)
+        if (QApplication::font(name) != font) QApplication::setFont(font, name);
+}
+
+// The theme can rebuild its class fonts after startup, for example once it reads the desktop
+// settings or when they change. Restore them before a new widget is shown.
+class ThemeFonts : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        const auto type = event->type();
+        if (type == QEvent::Polish || type == QEvent::ThemeChange) pinFonts();
+        return QObject::eventFilter(watched, event);
+    }
+};
+}
+
 void Style::apply(QApplication &app) {
     app.setStyle("Fusion");
     QFont font;
     font.setFamilies({"Inter", "Noto Sans", "Sans Serif"});
     font.setPixelSize(13);
     app.setFont(font);
+    pinFonts();
+    app.installEventFilter(new ThemeFonts(&app));
     app.setWindowIcon(QIcon(":/jot.svg"));
     QPalette palette;
     palette.setColor(QPalette::Window, Theme::base);
